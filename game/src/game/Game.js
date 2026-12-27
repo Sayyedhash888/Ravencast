@@ -887,14 +887,14 @@ export class Game {
       const a=this.landmarks.current(this.story);
       if(Math.hypot(p.x-a.x,p.z-a.z)<4.5) return {kind:'storyRelic',label:'Investigate '+this.story.current.relic};
     }
-    const citizen=Npc.nearest(this.citizens,p.x,p.z,2.8);
-    if(citizen) return {kind:'npc',label:'Speak with '+citizen.displayName,npc:citizen};
-    // outside: the guild door, then the gate waystone
+    // The guild door is a mission-critical target: wandering citizens must not mask it.
     const door = this.world.city.guild.doorWorld;
     if (Math.hypot(p.x - door[0], p.z - door[1]) < 3.6) {
       return { kind: 'guildDoor', label: 'Enter the Guild hall' };
     }
 
+    const citizen=Npc.nearest(this.citizens,p.x,p.z,2.8);
+    if(citizen) return {kind:'npc',label:'Speak with '+citizen.displayName,npc:citizen};
     const [gx, gz] = this.world.city.gate;
     if (Math.hypot(p.x - gx, p.z - gz) < 5.5) {
       return { kind: 'waystone', label: 'Waystone — travel' };
@@ -1114,7 +1114,7 @@ export class Game {
     const reach = attack.range;
     const halfArc = attack.arc * 0.5;
     const heavy = attack.key === 'heavy';
-    const baseDamage = (this.progression.attackDamage+(this.collection.weapon?.bonus||0)+(heavy?(player.hero?.heavyBonus||0):0)) * attack.damageScale;
+    const baseDamage = (this.progression.attackDamage+(this.collection.weapon?.bonus||0)+this.collection.rankBonus+(player.hero?.damageBonus||0)+(heavy?(player.hero?.heavyBonus||0):0)) * attack.damageScale;
 
     // collect first, then resolve nearest-first with cleave falloff so a wide
     // swing hurts the pack without deleting every mob in the same frame
@@ -1410,6 +1410,7 @@ export class Game {
       this.blocked = true;
       this.cutscene.update(rawDt);
       this.player.frozen = true;
+      this.player.root.visible=true;
       this.player.update(dt);
       this.effects.update(dt, rawDt);
       this.world.update(dt, rawDt, this.player.root.position, this.engine.camera);
@@ -1476,6 +1477,7 @@ export class Game {
       sprinting: this.player.sprinting,
       frozen: this.blocked,
     });
+    this.player.root.visible=!this.cameraRig.nearPlayer;
     this.effects.update(dt, rawDt);
     this.world.update(dt, rawDt, this.player.root.position, this.engine.camera);
     this._updateBoardMarker(rawDt);

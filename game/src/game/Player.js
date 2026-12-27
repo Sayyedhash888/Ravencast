@@ -57,7 +57,7 @@ export class Player extends Character {
     // on and the closed ranger hood is dropped so the face can show
     const model = assets.instantiate(hero?.outfit || 'rangerF');
     // Tint existing outfit materials before grafting head/hair.
-    const clothTint={seris:0xb2c4e5,nyra:0xe9b384,vesper:0xa7a0cc}[hero?.id]||0xffffff;
+    const clothTint=hero?.outfitTint||{seris:0xb2c4e5,nyra:0xe9b384,vesper:0xa7a0cc}[hero?.id]||0xffffff;
     model.traverse(o=>{if(!o.isMesh||!o.material)return;for(const m of (Array.isArray(o.material)?o.material:[o.material])){
       if(/Regular/i.test(m.name||'')){if(hero?.skinTint)m.color.setHex(hero.skinTint);}
       else if(clothTint!==0xffffff)m.color.multiply(new THREE.Color(clothTint));
@@ -382,7 +382,7 @@ export class Player extends Character {
     // ---------------------------------------------------------- actions
     let startedThisFrame = false;
     if (canControl) {
-      if (input.mouse.leftPressed && this.stamina >= COMBO[0].cost) {
+      if (input.mouse.leftPressed && this.stamina >= COMBO[0].cost*(this.hero?.attackCost||1)) {
         if (this.comboWindow > 0 && this.comboIndex > 0) {
           this._startAttack(COMBO[Math.min(this.comboIndex, COMBO.length - 1)]);
         } else {
@@ -392,10 +392,10 @@ export class Player extends Character {
           this._startAttack(COMBO[0]);
         }
         startedThisFrame = true;
-      } else if (input.wasPressed('KeyF') && this.stamina >= HEAVY.cost) {
+      } else if (input.wasPressed('KeyF') && this.stamina >= HEAVY.cost*(this.hero?.attackCost||1)) {
         this._startAttack(HEAVY);
         startedThisFrame = true;
-      } else if (input.wasPressed('Space') && this.stamina >= DODGE.cost && this.state !== 'dodge') {
+      } else if (input.wasPressed('Space') && this.stamina >= DODGE.cost*(this.hero?.dodgeCost||1) && this.state !== 'dodge') {
         this._startDodge();
         startedThisFrame = true;
       }
@@ -416,7 +416,7 @@ export class Player extends Character {
           this.game.resolvePlayerSwing(this, attack, this.hitThisSwing);
         }
         // cancel the tail of the animation into the next combo hit
-        if (this.bufferedAttack && t > 0.62 && this.state === 'attack' && this.stamina >= COMBO[Math.min(this.comboIndex + 1, COMBO.length - 1)].cost) {
+        if (this.bufferedAttack && t > 0.62 && this.state === 'attack' && this.stamina >= COMBO[Math.min(this.comboIndex + 1, COMBO.length - 1)].cost*(this.hero?.attackCost||1)) {
           this.comboIndex = Math.min(this.comboIndex + 1, COMBO.length - 1);
           this._startAttack(COMBO[this.comboIndex]);
         }

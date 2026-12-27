@@ -19,7 +19,8 @@ export class CameraRig {
     this.distance = 4.15;
     this.baseDistance = 4.15;
     this.sprintDistance = 5.35;
-    this.minDistance = 1.6;
+    this.minDistance = .6;
+    this.nearPlayer=false;
 
     this.followHeight = 1.45;
     this.position = new THREE.Vector3();
@@ -94,29 +95,25 @@ export class CameraRig {
     const rightX = Math.cos(this.yaw);
     const rightZ = -Math.sin(this.yaw);
 
-    let dist = this.minDistance;
-    const smoothing = Math.min(1, dt * 12);
-
-    // walk the boom in until the camera is clear of geometry
-    for (let t = 1.0; t >= 0.18; t -= 0.06) {
-      const d = this.distance * t;
-      this._probe.copy(this._follow).addScaledVector(dir, d);
-      this._probe.x += rightX * this.shoulder * t;
-      this._probe.z += rightZ * this.shoulder * t;
-
-      const floor = this.world.groundAt(this._probe.x, this._probe.z) + 0.7;
-      if (this._probe.y < floor) continue;
-      if (this.world.colliders.blocked(this._probe.x, this._probe.z, 0.45)) continue;
-
-      dist = d;
-      break;
+    let dist=this.distance;
+    const smoothing=Math.min(1,dt*12);
+    // Trace the entire boom, not just its endpoint. A distant free point may
+    // have a wall or pillar between it and the player.
+    for(let t=.1;t<=1.001;t+=.075){
+      const d=this.distance*t;
+      this._probe.copy(this._follow).addScaledVector(dir,d);
+      this._probe.x+=rightX*this.shoulder*t;
+      this._probe.z+=rightZ*this.shoulder*t;
+      if(this._probe.y<this.world.groundAt(this._probe.x,this._probe.z)+.5 ||
+         this.world.colliders.blocked(this._probe.x,this._probe.z,.25)){
+        dist=Math.max(this.minDistance,this.distance*(t-.10));break;
+      }
     }
-    dist = Math.max(this.minDistance, dist);
-
-    this._probe.copy(this._follow).addScaledVector(dir, dist);
-    this._probe.x += rightX * this.shoulder;
-    this._probe.z += rightZ * this.shoulder;
-    this._probe.y = Math.max(this._probe.y, this.world.groundAt(this._probe.x, this._probe.z) + 0.6);
+    const shoulderScale=dist/this.distance;
+    this._probe.copy(this._follow).addScaledVector(dir,dist);
+    this._probe.x+=rightX*this.shoulder*shoulderScale;
+    this._probe.z+=rightZ*this.shoulder*shoulderScale;
+    this._probe.y=Math.max(this._probe.y,this.world.groundAt(this._probe.x,this._probe.z)+.6);
 
     // the guild is a sealed room: keep the boom below the ceiling beams and
     // inside the walls, otherwise a high pitch puts the camera in the rafters
@@ -128,7 +125,9 @@ export class CameraRig {
       this._probe.z = THREE.MathUtils.clamp(this._probe.z, oz - halfD + 0.7, oz + halfD - 0.7);
     }
 
-    this.position.lerp(this._probe, smoothing);
+    // Contract immediately to avoid clipping through obstacles; ease outward.
+    this.position.lerp(this._probe, dist<this.position.distanceTo(this._follow)?1:smoothing);
+    this.nearPlayer=this.position.distanceTo(this._follow)<1.2;
     this.camera.position.copy(this.position);
 
     this.lookAt.copy(this._follow).addScaledVector(dir, -0.8);

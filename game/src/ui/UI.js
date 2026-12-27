@@ -130,18 +130,18 @@ export class UI {
     currency.append(total,dust);
     const button=document.createElement('button');button.className='primary relic-draw';button.textContent='Open reliquary · 1 sigil';button.disabled=collection.sigils<1;button.onclick=draw;
     header.append(currency,button);area.append(header);
-    const odds=document.createElement('p');odds.className='relic-odds';odds.textContent='Common 68% · Rare 26% · Legendary 6%. Rare or better guaranteed within '+collection.guaranteed+' pull'+(collection.guaranteed===1?'':'s')+' (guarantee: 80% rare, 20% legendary). Duplicates give essence; 3 essence = 1 sigil. No purchases.';area.append(odds);
+    const odds=document.createElement('p');odds.className='relic-odds';odds.textContent='Common 70% · Rare 25% · Legendary 5%. Rare or better guaranteed within '+collection.guaranteed+' pull'+(collection.guaranteed===1?'':'s')+' (guarantee: 95% rare, 5% legendary). Duplicates rank up to V (+1 attack each) and give essence; 3 essence = 1 sigil. No purchases.';area.append(odds);
     const art=(item)=>{
       const el=document.createElement('div');
-      if(item.kind==='hero'){el.className='relic-portrait';el.style.backgroundPosition=(item.portrait%3)*50+'% '+Math.floor(item.portrait/3)*100+'%';}
+      if(item.kind==='hero'){el.className='relic-portrait';el.style.backgroundPosition=(item.portrait%3)*50+'% '+Math.floor(item.portrait/3)*100+'%';if(item.sheet==='male'){el.style.backgroundImage="url('/assets/art/roster-male.webp')";el.style.backgroundSize='300% 100%';}}
       else {el.className='relic-weapon';const sword=document.createElement('div');sword.className='relic-sword';sword.style.setProperty('--blade','#'+item.metal.toString(16).padStart(6,'0'));sword.style.setProperty('--guard','#'+item.guard.toString(16).padStart(6,'0'));sword.innerHTML='<i></i><b></b><em></em>';el.append(sword);}
       return el;
     };
     if(result){
       const card=document.createElement('div');card.className='relic-result '+result.item.rarity;
-      const copy=document.createElement('div');const rarity=document.createElement('small');rarity.textContent=result.item.rarity.toUpperCase()+(result.duplicate?' · DUPLICATE':' · UNLOCKED');
+      const copy=document.createElement('div');const rarity=document.createElement('small');rarity.textContent=result.item.rarity.toUpperCase()+(result.rankUp?' · RANK UP':result.duplicate?' · DUPLICATE':' · UNLOCKED');
       const name=document.createElement('strong');name.textContent=result.item.name;
-      const detail=document.createElement('p');detail.textContent=result.duplicate?'Essence recovered.':result.item.role;
+      const detail=document.createElement('p');detail.textContent=result.rankUp?'Rank '+['','I','II','III','IV','V'][result.rank]+' · +'+(result.rank-1)+' attack · essence recovered':result.duplicate?'Max rank · essence recovered.':result.item.role;
       copy.append(rarity,name,detail);card.append(art(result.item),copy);area.append(card);
     }
     for(const kind of ['hero','weapon']){
@@ -151,9 +151,9 @@ export class UI {
         const card=document.createElement('article');card.className='relic-card '+item.rarity;
         const owned=collection.owned.has(item.id);const active=kind==='hero'?collection.heroId===item.id:collection.weaponId===item.id;
         if(!owned)card.classList.add('locked');if(active)card.classList.add('equipped');
-        const label=document.createElement('small');label.textContent=item.rarity.toUpperCase();
+        const label=document.createElement('small');label.textContent=item.rarity.toUpperCase()+(owned?' · RANK '+['','I','II','III','IV','V'][collection.rank(item.id)]:'');
         const name=document.createElement('strong');name.textContent=item.name;
-        const detail=document.createElement('span');detail.textContent=item.role;
+        const detail=document.createElement('span');detail.textContent=item.role+(owned&&collection.rank(item.id)>1?' · +'+(collection.rank(item.id)-1)+' rank attack':'');
         const btn=document.createElement('button');btn.className='relic-equip';btn.textContent=active?'Equipped':owned?'Equip':'Unrevealed';btn.disabled=!owned||active;btn.onclick=()=>equip(item.id);
         card.append(art(item),label,name,detail,btn);grid.append(card);
       }

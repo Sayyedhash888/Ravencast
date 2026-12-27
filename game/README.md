@@ -206,10 +206,10 @@ required in the repository.
 The guild grants four starting **relic sigils**. Complete a story chapter for
 two sigils (once per chapter on this browser), or a guild contract for one.
 Open the Reliquary on the title or pause screen. One sigil opens one random
-reward: 68% common, 26% rare and 6% legendary; the fifth consecutive
-non-rare attempt guarantees rare or legendary (80% / 20% at that guarantee).
-Duplicates grant essence; every three essence becomes another sigil.
-The roster consists of six playable champions, five female and one male.
+reward: 70% common, 25% rare and 5% legendary; the fifth consecutive
+non-rare attempt guarantees rare or legendary (95% / 5% at that guarantee).
+Duplicates stack into ranks I–V, each rank above I grants +1 attack damage, and every three essence becomes another sigil.
+The roster consists of nine playable champions, five female and four male: two female and one male per legendary and rare tier.
 Champions have distinct outfit/hair/cloak variants and small disclosed gameplay
 traits. Enchanted blades change the actual equipped sword's appearance and add
 a modest damage bonus without replacing normal tier progression.
