@@ -3,6 +3,7 @@ import { Character } from './Character.js';
 import { computeFacingOffset, measureHeight } from './Assets.js';
 import { attachSword, replaceSword, attachShield } from './Sword.js';
 import { attachHead } from './Head.js';
+import { RangerAppearance } from './RangerAppearance.js';
 
 /**
  * The ranger. Owns movement, the light-attack combo, the heavy strike, guard
@@ -27,7 +28,7 @@ const HEAVY = {
   hitStart: 0.38, hitEnd: 0.60, range: 3.2, arc: 3.0, knock: 7.0, cost: 22,
 };
 
-const DODGE = { key: 'dodge', clip: ['UAL1', 'Roll'], speed: 1.3, cost: 0, iframe: [0.04, 0.62], dash: 8.4 };
+const DODGE = { key: 'dodge', clip: ['UAL1', 'Roll'], speed: 1.3, cost: 9, iframe: [0.04, 0.62], dash: 8.4 };
 
 /** Stand-in input used while the game is showing a dialogue or a panel. */
 const FROZEN_INPUT = {
@@ -110,6 +111,7 @@ export class Player extends Character {
     this._wTap = 0;
     this.guarding = false;
     this.guardBroken = 0;
+    this.guardAge = 100;
     this.lastStepPhase = 0;
     /** Set while a dialogue or panel owns the screen. */
     this.frozen = false;
@@ -119,6 +121,7 @@ export class Player extends Character {
     this.shield = null;
 
     this.root.position.set(0, world.groundAt(0, 0), 0);
+    this.appearance=new RangerAppearance(this);
   }
 
   get maxHealth() { return this.progression.maxHealth; }
@@ -166,6 +169,11 @@ export class Player extends Character {
     this.play(attack.key, { clip, fade: 0.09, loop: false, speed: attack.speed, restart: true });
 
     // small forward lunge so swings have weight without root motion
+    const target = this.game.lockedEnemy || this.game.nearestEnemy(this.root.position.x, this.root.position.z, attack.range + 1.4, 2.5, this.root.rotation.y);
+    if (target?.active && target.state !== 'dead') {
+      const dx=target.root.position.x-this.root.position.x, dz=target.root.position.z-this.root.position.z;
+      if(Math.hypot(dx,dz)<attack.range+1.4) this.root.rotation.y=Math.atan2(dx,dz);
+    }
     const yaw = this.root.rotation.y;
     const lunge = attack === HEAVY ? 3.2 : 2.3;
     this.impulse.x += Math.sin(yaw) * lunge;
@@ -220,10 +228,19 @@ export class Player extends Character {
   takeDamage(amount, sourceX, sourceZ) {
     if (this.dead || this.invulnerable > 0) return false;
 
-    const guarding = this.guarding && this.guardBroken <= 0;
+    let front=true;
+    if(sourceX!==undefined){const d=Math.atan2(sourceX-this.root.position.x,sourceZ-this.root.position.z)-this.root.rotation.y;front=Math.abs(Math.atan2(Math.sin(d),Math.cos(d)))<1.5;}
+    const guarding = this.guarding && this.guardBroken <= 0 && front;
+    if(guarding && this.guardAge<.22 && this.stamina>=8){
+      this._spendStamina(8);this.guardAge=1;this.invulnerable=.25;
+      this.audio.block();this.game.engine.hitStop(.095);this.game.engine.addShake(.24);
+      this.effects.impact(this.root.position.x,this.root.position.y+1.1,this.root.position.z,0,1,{heavy:true,color:0xffdf96});
+      this.game.ui.banner('Perfect guard','Counter now');
+      return 'parried';
+    }
     let dealt = amount;
     if (guarding) {
-      dealt = amount * this.progression.guardMitigation;
+      dealt = amount * (1-this.progression.guardMitigation);
       this.stamina -= this.progression.guardStaminaCost;
       this.audio.block();
       const yaw = this.root.rotation.y;
@@ -306,6 +323,7 @@ export class Player extends Character {
     this.activeAttack = null;
     this.guarding = false;
     this.guardBroken = 0;
+    this.guardAge=100;
     this.invulnerable = 0;
     this.runLatch = false;
     this._wTap = 0;
@@ -317,6 +335,7 @@ export class Player extends Character {
 
   update(dt) {
     this.stateTime += dt;
+    this.guardAge+=dt;
     this._wTap = Math.max(0, this._wTap - dt);
     this.invulnerable = Math.max(0, this.invulnerable - dt);
     this.staminaLock = Math.max(0, this.staminaLock - dt);
@@ -326,6 +345,7 @@ export class Player extends Character {
     if (this.state === 'dead') {
       this._applyPhysics(dt, 0.9);
       super.update(dt);
+      this.appearance?.update(dt);
       return;
     }
 
@@ -333,10 +353,11 @@ export class Player extends Character {
     const canControl = this.canAct && !this.isBusy;
 
     // ------------------------------------------------------------ guard
-    const wantGuard = input.mouse.right && this.stamina > 2 && this.state !== 'dodge';
+    const wantGuard = input.mouse.right && this.stamina > 2 && !this.isBusy;
     if (wantGuard && this.state !== 'hurt') {
       if (!this.guarding) {
         this.guarding = true;
+        this.guardAge=0;
         this.play('guard', { clip: this.clips.guard, fade: 0.16 });
       }
       this.stamina -= STATS.guardDrain * dt;
@@ -388,7 +409,7 @@ export class Player extends Character {
           this.game.resolvePlayerSwing(this, attack, this.hitThisSwing);
         }
         // cancel the tail of the animation into the next combo hit
-        if (this.bufferedAttack && t > 0.62 && this.state === 'attack') {
+        if (this.bufferedAttack && t > 0.62 && this.state === 'attack' && this.stamina >= COMBO[Math.min(this.comboIndex + 1, COMBO.length - 1)].cost) {
           this.comboIndex = Math.min(this.comboIndex + 1, COMBO.length - 1);
           this._startAttack(COMBO[this.comboIndex]);
         }
@@ -417,6 +438,7 @@ export class Player extends Character {
     this._updateAnimation(dt);
 
     super.update(dt);
+    this.appearance?.update(dt);
   }
 
   _updateMovement(dt, canControl) {
@@ -456,7 +478,9 @@ export class Player extends Character {
     if (this.guarding) {
       this.turnToward(forward.x, forward.z, STATS.turnSpeed * dt);
     } else if (canControl && moving && !this.isBusy) {
-      this.turnToward(wishX, wishZ, STATS.turnSpeed * dt);
+      const lock=this.game.lockedEnemy;
+      if(lock && !wantSprint) this.turnToward(lock.root.position.x-this.root.position.x,lock.root.position.z-this.root.position.z,STATS.turnSpeed*dt);
+      else this.turnToward(wishX, wishZ, STATS.turnSpeed * dt);
     } else if (this.state === 'attack' || this.state === 'heavy') {
       // gentle aim assist toward the nearest thing we are swinging at
       const target = this.game.nearestEnemy(this.root.position.x, this.root.position.z, 6.5, Math.PI * 0.9, this.root.rotation.y);
@@ -470,8 +494,9 @@ export class Player extends Character {
     if (moving && speed > 0) {
       wishX /= wishLen;
       wishZ /= wishLen;
-      const targetVx = wishX * speed;
-      const targetVz = wishZ * speed;
+      const magnitude=Math.min(1,wishLen);
+      const targetVx = wishX * speed * magnitude;
+      const targetVz = wishZ * speed * magnitude;
       const a = Math.min(1, STATS.accel * dt / Math.max(speed, 0.001));
       this.velocity.x += (targetVx - this.velocity.x) * a;
       this.velocity.z += (targetVz - this.velocity.z) * a;

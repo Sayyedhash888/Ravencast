@@ -29,6 +29,7 @@ export class TouchControls {
     this._stickPointer = null;
     this._lookPointer = null;
     this._sprintHeld = false;
+    this.axis={x:0,y:0};
   }
 
   static detect() {
@@ -52,22 +53,23 @@ export class TouchControls {
     this.input.locked = true;
     this.input.requestLock = () => {};
     this.input.releaseLock = () => {};
+    const keyboardMove=this.input.moveAxis.bind(this.input);
+    this.input.moveAxis=()=>this._stickPointer!==null?this.axis:keyboardMove();
 
     this._bindStick();
     this._bindButtons();
     this._bindLook();
+    window.addEventListener('blur',()=>{this._releaseStick();this._lookPointer=null;this._mouse(0,false);this._mouse(2,false);for(const code of [...this.held])this._key(code,false);});
   }
 
-  /** Fullscreen + landscape, from inside the Start tap (both need a gesture). */
+  /** Fullscreen is best-effort; never force a particular device orientation. */
   async enterFullscreen() {
     try {
       if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
         await document.documentElement.requestFullscreen();
       }
     } catch { /* refused; the game still runs in the browser tab */ }
-    try {
-      await window.screen?.orientation?.lock?.('landscape');
-    } catch { /* not supported (iOS) */ }
+
   }
 
   // --------------------------------------------------------------- plumbing
@@ -114,7 +116,9 @@ export class TouchControls {
   // ------------------------------------------------------------------ stick
 
   _setStick(dx, dy) {
-    const travel = 40;
+    const travel = Math.max(18,this.stick.clientWidth*.28);
+    const mag=Math.hypot(dx,dy),smooth=mag>STICK_DEAD_ZONE?(mag-STICK_DEAD_ZONE)/(1-STICK_DEAD_ZONE):0;
+    this.axis={x:mag?dx/mag*smooth:0,y:mag?-dy/mag*smooth:0};
     this.knob.style.transform = `translate(${dx * travel}px, ${dy * travel}px)`;
     this._key('KeyW', -dy > STICK_DEAD_ZONE);
     this._key('KeyS', dy > STICK_DEAD_ZONE);
@@ -131,6 +135,7 @@ export class TouchControls {
 
   _releaseStick() {
     this._stickPointer = null;
+    this.axis={x:0,y:0};
     this.knob.style.transform = '';
     this.stick.classList.remove('sprint');
     this._sprintHeld = false;

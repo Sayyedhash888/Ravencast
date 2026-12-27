@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-<title>Ravenshold — Guild of the Wildwood</title>
+<title>Ravenshold: The Last Bell</title>
+<meta name="theme-color" content="#101b24" />
 <link rel="stylesheet" href="/src/styles.css" />
 </head>
 <body>
@@ -11,6 +12,10 @@
 
 <!-- full screen colour flashes: damage, healing, area transitions -->
 <div id="vignette"></div>
+<div id="film-grade"></div>
+<div id="cinema-bars"></div>
+<button id="skip-intro">Skip intro ›</button>
+<div id="chapter-splash" aria-live="polite"><span id="chapter-kicker"></span><strong id="chapter-name"></strong><span id="chapter-location"></span></div>
 <div id="flash"></div>
 <div id="fade"></div>
 
@@ -24,15 +29,16 @@
   </div>
 
   <div class="touch-pad">
-    <button class="tbtn btn-y" data-tap="KeyF" aria-label="Heavy attack">Y</button>
-    <button class="tbtn btn-x" data-hold="attack" aria-label="Attack">X</button>
-    <button class="tbtn btn-b" data-hold="guard" aria-label="Guard">B</button>
-    <button class="tbtn btn-a" data-tap="Space" aria-label="Dodge">A</button>
+    <button class="tbtn btn-y" data-tap="KeyF" aria-label="Heavy attack">Heavy</button>
+    <button class="tbtn btn-x" data-hold="attack" aria-label="Attack">Strike</button>
+    <button class="tbtn btn-b" data-hold="guard" aria-label="Guard">Guard</button>
+    <button class="tbtn btn-a" data-tap="Space" aria-label="Dodge">Dodge</button>
   </div>
 
   <div class="touch-meta">
-    <button class="tbtn small" data-tap="KeyE" aria-label="Interact">E</button>
-    <button class="tbtn small" data-tap="KeyM" aria-label="Map">M</button>
+    <button class="tbtn small" data-tap="KeyE" aria-label="Interact">Use</button>
+    <button class="tbtn small" data-tap="KeyM" aria-label="Map">Map</button>
+    <button class="tbtn small" data-tap="KeyQ" aria-label="Lock target">Lock</button>
     <button class="tbtn small" data-tap="Escape" aria-label="Pause">II</button>
   </div>
 </div>
@@ -54,7 +60,7 @@
   </div>
 
   <div id="tracker" class="tracker hidden">
-    <div class="tracker-head"><span class="label">Contract</span></div>
+    <div class="tracker-head"><span class="label" id="chapter-tag">GUILD CONTRACT</span></div>
     <div id="tracker-title" class="tracker-title"></div>
     <div id="tracker-body" class="tracker-body"></div>
   </div>
@@ -99,11 +105,14 @@
       <span><kbd>RMB</kbd> guard</span>
       <span><kbd>E</kbd> interact</span>
       <span><kbd>M</kbd> map</span>
+      <span><kbd>Q</kbd> lock target</span>
+      <span><kbd>J</kbd> journal</span>
       <span><kbd>Esc</kbd> pause</span>
     </div>
   </div>
 
   <div id="lockon" class="lockon hidden"></div>
+  <div id="boss-hud" class="boss-hud hidden"><span id="boss-name">Warden</span><div><i id="boss-fill"></i></div><small id="boss-phase">THE GUARDIAN</small></div>
 </div>
 
 <!-- ------------------------------------------------------------ dialogue -->
@@ -139,23 +148,27 @@
       <canvas id="map-canvas" width="640" height="640"></canvas>
       <div id="map-markers"></div>
     </div>
-    <button id="map-close" class="ghost">Close</button>
+    <div id="map-quick" aria-label="Waystones"></div>
+    <button id="map-close" class="ghost">Close map</button>
   </div>
 </div>
 
 <!-- -------------------------------------------------------------- title -->
 <div id="screen-title" class="screen">
-  <div class="panel-box">
-    <h1>Ravenshold<span>Guild of the Wildwood</span></h1>
-    <p class="tagline">Register. Take a contract. Come back breathing.</p>
-    <ul class="briefing">
-      <li><b>Register</b> at the guild hall in the city square</li>
-      <li><b>Take a contract</b> for one of the three wilds</li>
-      <li><b>Spend the pay</b> on steel, shields and training</li>
-    </ul>
-    <button id="btn-start" class="primary">Begin</button>
-    <p class="hint">Click to capture the mouse. <kbd>Esc</kbd> releases it.</p>
+  <div class="title-shade"></div>
+  <div class="title-content">
+    <div class="title-eyebrow"><span class="title-sigil">✦</span> THE WILDWOOD SAGA <span class="gold-line"></span></div>
+    <h1>RAVENS<br>HOLD</h1>
+    <div class="title-subtitle">THE LAST BELL</div>
+    <p class="title-description">The watchfires have fallen silent.<br>One last oath stands between the wilds and home.</p>
+    <div class="title-actions">
+      <button id="btn-continue" class="title-action" hidden><small>01</small><span>Continue story<em>Resume your last checkpoint</em></span><b>›</b></button>
+      <button id="btn-start" class="title-action primary"><small>02</small><span>Story mode<em>A three-chapter cinematic campaign</em></span><b>›</b></button>
+      <button id="btn-hunt" class="title-action"><small>03</small><span>Guild contracts<em>Explore, hunt, and forge your own path</em></span><b>›</b></button>
+    </div>
+    <p class="title-hint">WASD · MOVE &nbsp; / &nbsp; MOUSE · LOOK &nbsp; / &nbsp; ESC · PAUSE</p>
   </div>
+  <div class="title-footer"><span>RAVENS HOLD <i>✦</i> CHRONICLE 01</span><span>ORIGINAL CAMPAIGN · WEB EDITION</span></div>
 </div>
 
 <div id="screen-pause" class="screen hidden">
@@ -164,6 +177,7 @@
     <div id="pause-stats" class="stats"></div>
     <button id="btn-resume" class="primary">Resume</button>
     <button id="btn-saves" class="ghost">Save / Load</button>
+    <button id="btn-journal" class="ghost" hidden>Story journal</button>
     <div class="quality">
       <span class="label">Graphics</span>
       <div class="quality-row">
@@ -173,7 +187,9 @@
       </div>
     </div>
     <button id="btn-invert" class="ghost">Mouse look: normal</button>
-    <button id="btn-quit" class="ghost">Abandon run</button>
+    <div class="volume-control"><label for="volume-slider">Master volume</label><input id="volume-slider" type="range" min="0" max="100" value="75"></div>
+    <button id="btn-motion" class="ghost">Camera shake: on</button>
+    <button id="btn-quit" class="ghost">Return to title</button>
   </div>
 </div>
 

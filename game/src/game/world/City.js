@@ -174,6 +174,12 @@ function buildHouse(batch, models, opts) {
     place('village', `Roof_RoundTiles_${s}x${l}`, 0, floors * MODULE.wallHeight, 0);
   }
 
+  // The roof kit is open at the gable ends. Close them with the matching
+  // masonry gable; the 8 m roof uses the 6 m gable scaled to its span.
+  const gable=span<=4?'Roof_Front_Brick4':'Roof_Front_Brick6';
+  const gableScale=span>6?span/6:1;
+  place('village',gable,0,floors*MODULE.wallHeight,halfD-.08,0,gableScale);
+  place('village',gable,0,floors*MODULE.wallHeight,-halfD+.08,Math.PI,gableScale);
   if (chimney) {
     place('village', rng() < 0.5 ? 'Prop_Chimney' : 'Prop_Chimney2',
       halfW * 0.55, floors * MODULE.wallHeight + 0.6, -halfD * 0.5);
@@ -240,7 +246,7 @@ export async function buildCity(scene, assets, { seed = 4242, onProgress = () =>
         if (d > radius) continue;
         // ragged edge so the paving does not read as a perfect disc
         if (d > radius - step * 0.9 && rng() < 0.45) continue;
-        const name = rng() < 0.14 ? 'Floor_RedBrick' : tile;
+        const name = tile; rng();
         place('village', name, x, terrainHeight(x, z) + 0.02, z, Math.floor(rng() * 4) * (Math.PI / 2));
       }
     }
@@ -259,7 +265,7 @@ export async function buildCity(scene, assets, { seed = 4242, onProgress = () =>
         const x = dx * r + Math.cos(a) * o;
         const z = dz * r - Math.sin(a) * o;
         if (rng() < 0.08) continue;
-        place('village', rng() < 0.12 ? 'Floor_RedBrick' : 'Floor_Brick',
+        rng(); place('village', 'Floor_Brick',
           x, terrainHeight(x, z) + 0.02, z, Math.floor(rng() * 4) * (Math.PI / 2));
       }
     }
@@ -283,12 +289,12 @@ export async function buildCity(scene, assets, { seed = 4242, onProgress = () =>
     const yaw = a; // wall faces outward, radially
     for (let level = 0; level < 2; level++) {
       const y = terrainHeight(x, z) + level * MODULE.wallHeight;
-      const name = level === 0 ? 'Wall_UnevenBrick_Straight' : 'Wall_Plaster_Straight';
+      const name = 'Wall_UnevenBrick_Straight';
       place('village', name, x, y, z, yaw);
     }
     // crenellation-ish: a short upper course every few segments
     if (i % 3 === 0) {
-      place('village', 'Wall_Plaster_Straight', x, terrainHeight(x, z) + MODULE.wallHeight * 2, z, yaw);
+      place('village', 'Wall_UnevenBrick_Straight', x, terrainHeight(x, z) + MODULE.wallHeight * 2, z, yaw, .60);
     }
 
     const tx = x - Math.sin(a) * 0.5;
@@ -481,7 +487,7 @@ export async function buildCity(scene, assets, { seed = 4242, onProgress = () =>
       doorWorld: guild.doorWorld,
       center: [guildX, guildZ],
     },
-    spawnPoint: [0, 16],
+    spawnPoint: [0, 5],
     marketSpots,
     meshes: created,
     modelNames: new Set([...CITY_VILLAGE_MODELS, ...CITY_PROP_MODELS]),

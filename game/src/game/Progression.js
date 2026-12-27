@@ -49,7 +49,8 @@ export const UPGRADE_TRACKS = {
 const BASE = { health: 100, stamina: 100 };
 
 export class Progression {
-  constructor() {
+  constructor(persistent = true) {
+    this.persistent = persistent;
     this.gold = 0;
     this.xp = 0;
     this.level = 1;
@@ -148,6 +149,7 @@ export class Progression {
   }
 
   save() {
+    if (!this.persistent) return;
     try {
       localStorage.setItem(SAVE_KEY, JSON.stringify(this.toJSON()));
     } catch { /* private mode / quota — not worth failing the run over */ }

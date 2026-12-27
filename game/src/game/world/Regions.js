@@ -200,7 +200,7 @@ function groundTexture(rng) {
 }
 
 /** One mesh for the whole world, coloured per biome from the same weights. */
-export function buildGround(seed = 99) {
+export async function buildGround(seed = 99) {
   const rng = mulberry32(seed);
   const size = 660;
   const segs = 200;
@@ -231,6 +231,13 @@ export function buildGround(seed = 99) {
     const n = valueNoise(x * 0.09, z * 0.09, 3) * 0.6 + valueNoise(x * 0.4, z * 0.4, 11) * 0.4;
     tmp.copy(dark).lerp(mid, THREE.MathUtils.clamp(n * 1.5, 0, 1));
     tmp.lerp(light, THREE.MathUtils.clamp((n - 0.55) * 1.6, 0, 1));
+    // Ancient beaten tracks from the gates to the three watchfires.
+    if(Math.hypot(x,z)>CITY.radius+3){
+      let road=1e9;
+      for(const r of REGIONS){const vx=r.center[0],vz=r.center[1];const d=vx*vx+vz*vz;const t=Math.max(.25,Math.min(1,(x*vx+z*vz)/d));const curve=Math.sin(t*5.5)*5;const px=vx*t+vz/Math.sqrt(d)*curve,pz=vz*t-vx/Math.sqrt(d)*curve;road=Math.min(road,Math.hypot(x-px,z-pz));}
+      const blend=(1-smoothstep(1.5,6.5,road))*.7;
+      tmp.lerp(new THREE.Color(0x9b8668),blend);
+    }
     colors[i * 3] = tmp.r;
     colors[i * 3 + 1] = tmp.g;
     colors[i * 3 + 2] = tmp.b;
@@ -238,8 +245,17 @@ export function buildGround(seed = 99) {
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geo.computeVertexNormals();
 
+  let albedo=groundTexture(rng), bump=null;
+  try {
+    const loader=new THREE.TextureLoader();
+    const [a,b]=await Promise.all([loader.loadAsync('/assets/art/ground.webp'),loader.loadAsync('/assets/art/ground-height.webp')]);
+    for(const t of [a,b]){t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(126,126);t.anisotropy=8;}
+    a.colorSpace=THREE.SRGBColorSpace;albedo.dispose();albedo=a;bump=b;
+  } catch { /* deterministic canvas fallback */ }
   const mat = new THREE.MeshStandardMaterial({
-    map: groundTexture(rng),
+    map: albedo,
+    bumpMap:bump,
+    bumpScale:.14,
     vertexColors: true,
     roughness: 0.98,
     metalness: 0,

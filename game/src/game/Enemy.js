@@ -152,6 +152,26 @@ export class Enemy extends Character {
     this.wander = Math.random() * Math.PI * 2;
     this.maxHealth = def.health;
     this.active = false;
+    // Purely cosmetic telegraph; actual reach is still checked by _strike.
+    this.warning=new THREE.Mesh(new THREE.RingGeometry(.91,1,48),new THREE.MeshBasicMaterial({color:def.boss?0xf15c32:0xf0b86a,transparent:true,opacity:.5,side:THREE.DoubleSide,depthWrite:false}));
+    this.warning.rotation.x=-Math.PI/2;this.warning.visible=false;this.warning.renderOrder=4;
+    game.scene.add(this.warning);
+    if(def.boss){
+      const crown=new THREE.Group();
+      const gold=new THREE.MeshStandardMaterial({color:0x8b6c3f,metalness:.8,roughness:.45});
+      const ember=new THREE.MeshStandardMaterial({color:0xe6a356,emissive:0xc65a24,emissiveIntensity:1.4,metalness:.25,roughness:.6});
+      const rim=new THREE.Mesh(new THREE.TorusGeometry(.28,.055,6,12),gold);rim.rotation.x=Math.PI/2;crown.add(rim);
+      for(let i=0;i<7;i++){const a=i*Math.PI*2/7;const horn=new THREE.Mesh(new THREE.ConeGeometry(.08,.25,5),i===0?ember:gold);horn.position.set(Math.cos(a)*.28,.11,Math.sin(a)*.28);horn.rotation.z=Math.sin(a)*.22;horn.rotation.x=Math.cos(a)*.22;crown.add(horn);}
+      crown.position.y=this.height*.98;this.root.add(crown);crown.name='warden crown';
+      this.crown=crown;
+      const armor=new THREE.MeshStandardMaterial({color:0x3f4446,roughness:.64,metalness:.7});
+      for(const side of [-1,1]){
+        const mantle=new THREE.Mesh(new THREE.SphereGeometry(.29,10,7),armor);mantle.scale.set(1.1,.5,.9);mantle.position.set(side*.43,this.height*.67,0);this.root.add(mantle);
+        const spike=new THREE.Mesh(new THREE.ConeGeometry(.085,.4,5),gold);spike.position.set(side*.54,this.height*.76,0);spike.rotation.z=side*-.7;this.root.add(spike);
+        const horn=new THREE.Mesh(new THREE.ConeGeometry(.09,.48,6),armor);horn.position.set(side*.25,this.height*1.04,0);horn.rotation.z=side*-.48;this.root.add(horn);
+      }
+      const core=new THREE.Mesh(new THREE.OctahedronGeometry(.12),ember);core.position.set(0,this.height*.55,.25);this.root.add(core);this.core=core;
+    }
   }
 
   get radius() { return this.def.radius; }
@@ -161,6 +181,9 @@ export class Enemy extends Character {
   spawn(x, z) {
     const d = this.def;
     this.maxHealth = d.health;
+    this.enraged = false;
+    this.attackTempo = 1;
+    this.strikeCount=0;this.slam=false;
     this.health = this.maxHealth;
     this.state = STATE.SPAWN;
     this.stateTime = 0;
@@ -186,6 +209,7 @@ export class Enemy extends Character {
   despawn() {
     this.active = false;
     this.root.visible = false;
+    if(this.warning) this.warning.visible=false;
   }
 
   setOpacity(v) {
@@ -238,19 +262,25 @@ export class Enemy extends Character {
       return true;
     }
 
+    if (this.def.boss && !this.enraged && this.healthFraction < 0.48) {
+      this.enraged = true; this.attackTempo = 1.32;
+      this.game.onBossEnrage?.(this);
+    }
+
     // bosses shrug off staggers
-    if (this.def.boss || Math.random() < 0.35) return true;
+    if (this.def.boss || Math.random() < 0.35) return false;
 
     this.state = STATE.HURT;
     this.stateTime = 0;
     this.hurtDuration = 0.34;
     const clip = this.assets.clip(...this.def.clip.hurt);
     this.play('hurt', { clip, fade: 0.06, loop: false, speed: 1.5, restart: true });
-    return true;
+    return false;
   }
 
   _die(sourceX, sourceZ) {
     this.state = STATE.DEAD;
+    this.warning.visible=false;
     this.stateTime = 0;
     this.deathTimer = 0;
     this.velocity.set(0, 0, 0);
@@ -280,6 +310,7 @@ export class Enemy extends Character {
     if (!this.active) return;
 
     this.stateTime += dt;
+    if(this.core)this.core.rotation.y+=dt*(this.enraged?2.8:1);
     // hit flash: ramp back down, and make sure we land exactly on the base
     // emissive once it expires
     const wasFlashing = this.flash > 0;
@@ -334,7 +365,7 @@ export class Enemy extends Character {
       case STATE.WINDUP:
         this.setEmissive(Math.min(0.85, 0.35 + Math.sin(this.stateTime * 26) * 0.35));
         this._steer(dt, 0.15);
-        if (this.stateTime >= this.def.windup) {
+        if (this.stateTime >= this.def.windup / this.attackTempo) {
           this.state = STATE.STRIKE;
           this.stateTime = 0;
           this._strike();
@@ -351,7 +382,7 @@ export class Enemy extends Character {
 
       case STATE.RECOVER:
         this._steer(dt, 0.35);
-        if (this.stateTime >= this.def.recover) {
+        if (this.stateTime >= this.def.recover / this.attackTempo) {
           this.state = STATE.CHASE;
           this.stateTime = 0;
         }
@@ -362,6 +393,8 @@ export class Enemy extends Character {
         if (dist <= this.attackRange && this.cooldown <= 0 && player.canAct !== false && !player.dead) {
           this.state = STATE.WINDUP;
           this.stateTime = 0;
+          this.strikeCount++;this.slam=!!(this.def.boss&&this.enraged&&this.strikeCount%3===0);
+          if(this.slam)this.game.ui.banner('Groundbreaker','Roll clear of the circle');
           const clip = this.assets.clip(...this.def.clip.attack);
           this.play('attack', { clip, fade: 0.1, loop: false, speed: 1 / Math.max(0.35, this.def.windup + this.def.strike) * 0.55 + 0.6, restart: true });
           this.audio.swing(0.7);
@@ -373,8 +406,10 @@ export class Enemy extends Character {
     }
 
     // face the player while engaged
-    if (dist > 0.01) this.turnToward(dx, dz, this.def.turnSpeed * dt);
+    if (dist > 0.01 && this.state !== STATE.STRIKE && !(this.state === STATE.WINDUP && this.stateTime > this.def.windup * 0.45 / this.attackTempo)) this.turnToward(dx, dz, this.def.turnSpeed * dt);
 
+    this.warning.visible=this.state===STATE.WINDUP && dist<18 && this.root.visible;
+    if(this.warning.visible){const r=this.slam?this.attackRange+2.1:this.attackRange+.25;this.warning.scale.set(r,r,1);this.warning.position.set(this.root.position.x,this.world.groundAt(this.root.position.x,this.root.position.z)+.11,this.root.position.z);this.warning.material.opacity=.24+.65*Math.min(1,this.stateTime/(this.def.windup/this.attackTempo));}
     this._animate(dt, dist);
     super.update(dt);
   }
@@ -444,9 +479,9 @@ export class Enemy extends Character {
     const dz = pz - this.root.position.z;
     const dist = Math.hypot(dx, dz);
 
-    this.cooldown = this.def.attackCooldown * (0.85 + Math.random() * 0.35);
+    this.cooldown = this.def.attackCooldown / this.attackTempo * (0.85 + Math.random() * 0.35);
 
-    const reach = this.attackRange + 0.7;
+    const reach = this.attackRange + (this.slam?2.1:.7);
     if (dist > reach) return;
 
     // must be roughly in front
@@ -454,12 +489,17 @@ export class Enemy extends Character {
     const toPlayer = Math.atan2(dx, dz);
     let diff = toPlayer - facing;
     diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-    if (Math.abs(diff) > 1.5) return;
+    if (!this.slam && Math.abs(diff) > 1.5) return;
 
     const hitX = this.root.position.x + (dx / (dist || 1)) * this.radius;
     const hitZ = this.root.position.z + (dz / (dist || 1)) * this.radius;
-    const blocked = player.takeDamage(this.def.damage, this.root.position.x, this.root.position.z);
+    if(this.slam){this.effects.dust(this.root.position.x,this.root.position.y,this.root.position.z,22,0xd39c66);this.game.engine.addShake(.45);}
+    const blocked = player.takeDamage(this.def.damage * (this.slam?1.42:this.enraged ? 1.18 : 1), this.root.position.x, this.root.position.z);
 
+    if(blocked==='parried'){
+      this.state=STATE.RECOVER;this.stateTime=-.5;this.cooldown=1.8;
+      return;
+    }
     if (!blocked) {
       // dodged — show the miss so the player can read it
       this.effects.dust(hitX, this.world.groundAt(hitX, hitZ), hitZ, 6);
@@ -479,6 +519,8 @@ export class Enemy extends Character {
     this.world.clampToWorld(p, this.radius);
     p.y = this.world.groundAt(p.x, p.z);
   }
+
+  dispose(){ this.warning.geometry.dispose();this.warning.material.dispose();this.game.scene.remove(this.warning);super.dispose(); }
 
   _animate(dt, dist) {
     const d = this.def;

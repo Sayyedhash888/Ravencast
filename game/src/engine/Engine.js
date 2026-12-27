@@ -1,4 +1,8 @@
 import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 /**
  * Owns the renderer, scene, camera and the fixed update pipeline.
@@ -21,11 +25,11 @@ export class Engine {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.15;
+    this.renderer.toneMappingExposure = 1.08;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(52, 1, 0.1, 700);
+    this.camera = new THREE.PerspectiveCamera(49, 1, 0.1, 700);
     this.camera.position.set(0, 3, 8);
 
     this.clock = new THREE.Clock();
@@ -33,6 +37,7 @@ export class Engine {
 
     this.updaters = [];
     this.running = false;
+    this.rendering = true;
 
     // adaptive resolution: the pixel-ratio cap is generous on hi-dpi screens,
     // so a slow GPU walks it down and a fast one walks it back up
@@ -46,6 +51,8 @@ export class Engine {
     this.paused = false;
     this.freeze = 0;
     this.shakeTrauma = 0;
+    this.reducedMotion=window.matchMedia?.("(prefers-reduced-motion: reduce)").matches??false;
+    try{const v=localStorage.getItem("raven.reducedMotion");if(v!==null)this.reducedMotion=v==="1";}catch{}
 
     this._onResize = this._onResize.bind(this);
     this._tick = this._tick.bind(this);
@@ -65,7 +72,7 @@ export class Engine {
   }
 
   addShake(amount) {
-    this.shakeTrauma = Math.min(1, this.shakeTrauma + amount);
+    if(!this.reducedMotion)this.shakeTrauma = Math.min(1, this.shakeTrauma + amount);
   }
 
   start() {
@@ -89,12 +96,14 @@ export class Engine {
     const w = window.innerWidth;
     const h = window.innerHeight;
     this.renderer.setSize(w, h, false);
+    this.composer?.setSize(w,h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
 
   _tick() {
-    const rawDt = Math.min(this.clock.getDelta(), 0.05);
+    const realDt = this.clock.getDelta();
+    const rawDt = Math.min(realDt, 0.05);
     this.elapsed += rawDt;
 
     let dt = rawDt;
@@ -109,7 +118,7 @@ export class Engine {
 
     // camera shake is applied after controllers have placed the camera
     this.shakeTrauma = Math.max(0, this.shakeTrauma - rawDt * 1.6);
-    const shake = this.shakeTrauma * this.shakeTrauma;
+    const shake = this.reducedMotion?0:this.shakeTrauma * this.shakeTrauma;
     if (shake > 0.0001) {
       const t = this.elapsed * 34;
       const amp = shake * 0.42;
@@ -119,8 +128,10 @@ export class Engine {
       this.camera.rotateZ(Math.sin(t * 2.9) * shake * 0.02);
     }
 
-    this.renderer.render(this.scene, this.camera);
-    this._adaptResolution(rawDt);
+    if(!this.rendering) return;
+    if(this.composer && this.cinematicFX) this.composer.render(rawDt);
+    else this.renderer.render(this.scene, this.camera);
+    this._adaptResolution(Math.min(realDt,0.3));
   }
 
   /**
@@ -149,11 +160,26 @@ export class Engine {
   setPixelRatio(value) {
     this._pixelRatio = value;
     this.renderer.setPixelRatio(value);
+    this.composer?.setPixelRatio(value);
+  }
+
+  /** High-quality optional HDR bloom; lower presets keep the cheap direct pass. */
+  setCinematicFX(enabled){
+    this.cinematicFX=!!enabled;
+    if(enabled&&!this.composer){
+      this.composer=new EffectComposer(this.renderer);
+      this.composer.addPass(new RenderPass(this.scene,this.camera));
+      this.bloom=new UnrealBloomPass(new THREE.Vector2(window.innerWidth,window.innerHeight),.24,.48,1.05);
+      this.composer.addPass(this.bloom);this.composer.addPass(new OutputPass());
+      this.composer.setPixelRatio(this._pixelRatio);this.composer.setSize(window.innerWidth,window.innerHeight);
+    }
+    if(!enabled&&this.composer){for(const pass of this.composer.passes)pass.dispose?.();this.composer.dispose();this.composer=null;this.bloom=null;}
   }
 
   dispose() {
     this.stop();
     window.removeEventListener('resize', this._onResize);
+    this.setCinematicFX(false);
     this.renderer.dispose();
   }
 }

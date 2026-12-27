@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CITY, REGIONS } from '../game/world/Regions.js';
+import { CITY, REGIONS, terrainHeight, regionAt } from '../game/world/Regions.js';
 import { WEAPONS, SHIELDS, UPGRADE_TRACKS } from '../game/Progression.js';
 
 /**
@@ -88,6 +88,46 @@ export class UI {
     this._handlers = {};
   }
 
+  chapter(numeral,title,location){
+    const el=document.getElementById('chapter-splash');
+    document.getElementById('chapter-kicker').textContent=numeral==='FIN'?'EPILOGUE':'CHAPTER '+numeral;
+    document.getElementById('chapter-name').textContent=title;
+    document.getElementById('chapter-location').textContent=location;
+    el.classList.remove('on');void el.offsetWidth;el.classList.add('on');
+    clearTimeout(this.chapterTimer);this.chapterTimer=setTimeout(()=>el.classList.remove('on'),3100);
+  }
+  setBoss(enemy, name){
+    const el=document.getElementById('boss-hud');
+    el.classList.toggle('hidden',!enemy);
+    if(!enemy)return;
+    document.getElementById('boss-name').textContent=name==='The Hollow Warden'?name:enemy.def.label;
+    document.getElementById('boss-fill').style.transform='scaleX('+Math.max(0,enemy.healthFraction)+')';
+    document.getElementById('boss-phase').textContent=enemy.enraged?'PHASE II · UNBOUND':'PHASE I · GUARDIAN';
+  }
+  openJournal(chapters,story,close){
+    this.el.panelTitle.textContent='The ranger’s chronicle';
+    this.el.panelSub.textContent=story.finished?'An oath fulfilled':'Follow the lost watchfires';
+    this.el.panelBody.innerHTML='';
+    chapters.forEach((c,i)=>{
+      const row=document.createElement('div');row.className='journal-row'+(i===story.chapter?' current':'');
+      const label=document.createElement('small');label.textContent='CHAPTER '+c.numeral+' · '+(i<story.chapter||story.finished?'COMPLETED':i===story.chapter?'ACTIVE':'UNDISCOVERED');
+      const title=document.createElement('strong');title.textContent=i<=story.chapter||story.finished?c.title:'Unknown chapter';
+      const desc=document.createElement('p');desc.textContent=i<story.chapter||story.finished?'Shard recovered.':i===story.chapter?(story.phase==='combat'?c.encounter:c.briefing[0]):'Continue the story to unlock.';
+      row.append(label,title,desc);this.el.panelBody.append(row);
+    });
+    this.el.panelClose.onclick=close;this.el.panel.classList.remove('hidden');
+  }
+  openEndingChoice(choose, close){
+    this.el.panelTitle.textContent='The final oath';
+    this.el.panelSub.textContent='Two paths. One city.';
+    this.el.panelBody.innerHTML='';
+    for(const [id,title,description] of [['restore','Restore the seal','Bind the old power and keep the watchfires burning.'],['release','Release the Warden','End the old covenant. Trust the people of Ravenshold to protect their home.']]){
+      const btn=document.createElement('button');btn.className='ending-choice';
+      const strong=document.createElement('strong');strong.textContent=title;const p=document.createElement('span');p.textContent=description;btn.append(strong,p);btn.onclick=()=>choose(id);this.el.panelBody.append(btn);
+    }
+    this.el.panelClose.onclick=close; this.el.panel.classList.remove('hidden');
+  }
+
   // --------------------------------------------------------------- loading
 
   setLoadProgress(p, label) {
@@ -150,7 +190,7 @@ export class UI {
 
   // ------------------------------------------------------------------- hud
 
-  setRegion(name) { this.el.regionName.textContent = name; }
+  setRegion(name) { if(name!==this._region){this._region=name;this.el.regionName.textContent=name;} }
   setGold(n) {
     if (n === this._gold) return;
     this._gold = n;
@@ -220,7 +260,7 @@ export class UI {
 
   banner(title, sub) {
     const el = this.el.banner;
-    el.innerHTML = `${title}${sub ? `<span class="sub">${sub}</span>` : ''}`;
+    el.textContent=title; if(sub){const part=document.createElement('span');part.className='sub';part.textContent=sub;el.append(part);}
     el.classList.remove('show');
     void el.offsetWidth; // restart the CSS animation
     el.classList.add('show');
@@ -280,7 +320,7 @@ export class UI {
     const speaker = current.speaker || '';
     this.el.dialogueSpeaker.textContent = speaker;
     this.el.dialogueSpeaker.style.display = speaker ? '' : 'none';
-    this.el.dialogueText.textContent = current.text || '';
+    this.el.dialogueText.textContent = typeof current.text==='function' ? current.text() : current.text || '';
 
     if (isInput) {
       this.el.dialogueInput.classList.remove('hidden');
@@ -573,17 +613,27 @@ export class UI {
     ctx.fillStyle = '#141c12';
     ctx.fillRect(0, 0, S, S);
 
-    // biomes
-    const tints = { forest: '#3c5228', blight: '#54382a', desert: '#8a7444' };
-    for (const r of REGIONS) {
-      const [px, pz] = toPx(r.center[0], r.center[1]);
-      ctx.beginPath();
-      ctx.arc(px, pz, r.radius * k, 0, Math.PI * 2);
-      ctx.fillStyle = tints[r.biome] || '#33402a';
-      ctx.fill();
-      ctx.strokeStyle = objectiveRegionId === r.id ? 'rgba(200,70,60,0.9)' : 'rgba(220,200,160,0.18)';
-      ctx.lineWidth = objectiveRegionId === r.id ? 3 : 1.5;
-      ctx.stroke();
+    // Cartographic relief from the identical heightfield used by the world.
+    if(!this._mapBase){
+      const base=document.createElement('canvas');base.width=base.height=S;const b=base.getContext('2d');
+      b.fillStyle='#121c21';b.fillRect(0,0,S,S);
+      const step=5;
+      for(let y=0;y<S;y+=step)for(let x=0;x<S;x+=step){
+        const wx=(x-S/2)/k,wz=(y-S/2)/k;if(Math.hypot(wx,wz)>300)continue;
+        const r=regionAt(wx,wz),h=terrainHeight(wx,wz),shade=terrainHeight(wx+5,wz-4)-h;
+        const col=r?.biome==='forest'?[62,84,68]:r?.biome==='blight'?[106,68,55]:r?.biome==='desert'?[148,116,78]:[87,98,78];
+        const tone=Math.max(-17,Math.min(18,shade*5))+h*.45;const line=Math.abs(h%2)<.15?-12:0;
+        b.fillStyle='rgb('+col.map(c=>Math.round(c+tone+line)).join(',')+')';b.fillRect(x,y,step,step);
+      }
+      b.strokeStyle='#c5a87566';b.lineWidth=1;for(let r=60;r<300;r+=60){b.beginPath();b.arc(S/2,S/2,r*k,0,Math.PI*2);b.stroke();}
+      b.fillStyle='#ddc59a';b.font='11px Georgia';b.textAlign='center';b.fillText('N',S/2,18);b.fillText('S',S/2,S-10);b.fillText('W',12,S/2+4);b.fillText('E',S-12,S/2+4);
+      this._mapBase=base;
+    }
+    ctx.drawImage(this._mapBase,0,0);
+    for(const r of REGIONS){
+      const [px,pz]=toPx(r.center[0],r.center[1]);ctx.beginPath();ctx.arc(px,pz,r.radius*k,0,Math.PI*2);
+      ctx.strokeStyle=objectiveRegionId===r.id?'#e9be76':'#d4c19a50';ctx.lineWidth=objectiveRegionId===r.id?2.5:1;ctx.stroke();
+      ctx.save();ctx.strokeStyle='#dac09699';ctx.setLineDash([4,5]);ctx.beginPath();ctx.moveTo(...toPx(0,0));ctx.lineTo(px,pz);ctx.stroke();ctx.restore();
     }
 
     // streets
@@ -649,6 +699,7 @@ export class UI {
 
     // markers
     this.el.mapMarkers.innerHTML = '';
+    const quick=document.getElementById('map-quick');quick.innerHTML='';
     const addMarker = (x, z, label, { here = false, objective = false, onClick = null } = {}) => {
       const [px, pz] = toPx(x, z);
       const el = document.createElement('button');
@@ -657,6 +708,7 @@ export class UI {
       el.style.left = `${(px / S) * 100}%`;
       el.style.top = `${(pz / S) * 100}%`;
       if (onClick && !here) el.addEventListener('click', onClick);
+      const q=document.createElement('button');q.className='map-quick-button'+(objective?' objective':'');q.textContent=label;q.disabled=here;if(onClick&&!here)q.addEventListener('click',onClick);quick.append(q);
       this.el.mapMarkers.appendChild(el);
     };
 
@@ -673,7 +725,7 @@ export class UI {
     }
 
     this.el.mapSub.textContent = currentArea === 'guild'
-      ? 'Leave the guild hall to travel'
+      ? 'Select a waystone to leave the guild and travel'
       : (objective ? `Follow the line to ${objective.label}` : 'Travel to a waystone');
     this.el.map.classList.remove('hidden');
   }

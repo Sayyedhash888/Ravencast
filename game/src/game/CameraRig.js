@@ -16,9 +16,9 @@ export class CameraRig {
 
     this.yaw = 0;
     this.pitch = 0.26;
-    this.distance = 5.4;
-    this.baseDistance = 5.4;
-    this.sprintDistance = 6.2;
+    this.distance = 4.15;
+    this.baseDistance = 4.15;
+    this.sprintDistance = 5.35;
     this.minDistance = 1.6;
 
     this.followHeight = 1.45;
@@ -32,7 +32,7 @@ export class CameraRig {
     this.baseFov = camera.fov;
     this.fovKick = camera.fov;
 
-    this.shoulder = 0.55;
+    this.shoulder = 0.78;
   }
 
   /** Forward vector on the XZ plane — what "W" pushes against. */
@@ -73,10 +73,11 @@ export class CameraRig {
       this._initialised = true;
     }
 
-    const targetDistance = sprinting ? this.sprintDistance : this.baseDistance;
+    const portrait=this.camera.aspect<.82;
+    const targetDistance = (sprinting ? this.sprintDistance : this.baseDistance)+(portrait?.85:0);
     this.distance += (targetDistance - this.distance) * Math.min(1, dt * 3.2);
 
-    const targetFov = this.baseFov + (sprinting ? 6 : 0);
+    const targetFov = this.baseFov + (portrait?10:0)+(sprinting ? 6 : 0);
     this.fovKick += (targetFov - this.fovKick) * Math.min(1, dt * 3);
     this.camera.fov = this.fovKick;
     this.camera.updateProjectionMatrix();
@@ -93,7 +94,7 @@ export class CameraRig {
     const rightX = Math.cos(this.yaw);
     const rightZ = -Math.sin(this.yaw);
 
-    let dist = this.distance;
+    let dist = this.minDistance;
     const smoothing = Math.min(1, dt * 12);
 
     // walk the boom in until the camera is clear of geometry

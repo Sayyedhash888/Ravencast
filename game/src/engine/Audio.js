@@ -42,6 +42,7 @@ export class Audio {
     this.ready = false;
     this.enabled = true;
     this.volume = 0.75;
+    try{const v=localStorage.getItem("raven.volume");if(v!==null&&Number.isFinite(Number(v)))this.volume=Math.min(1,Math.max(0,Number(v)));}catch{}
     this._padTimer = null;
     this._padIndex = 0;
 
@@ -109,6 +110,8 @@ export class Audio {
       this.master.gain.setTargetAtTime(on ? this.volume : 0, this.ctx.currentTime, 0.05);
     }
   }
+
+  setVolume(value){this.volume=Math.min(1,Math.max(0,Number(value)||0));if(this.master)this.master.gain.setTargetAtTime(this.enabled?this.volume:0,this.ctx.currentTime,.08);try{localStorage.setItem("raven.volume",String(this.volume));}catch{}}
 
   toggle() {
     this.setEnabled(!this.enabled);

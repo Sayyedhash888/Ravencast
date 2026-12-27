@@ -170,3 +170,33 @@ All 3D assets and audio originate from CC0 / open licenses (details in `public/a
 - **Kenney**: RPG Audio SFX (CC0).
 - **OpenGameArt**: Swishes Sound Pack (CC0).
 - **Fab**: Bestiary Dungeon Monsters Kit.
+
+## The Last Bell campaign
+
+Choose **Story mode** for a separate three-chapter adventure (Rowan, the silent
+watchfires, and the Hollow Warden), or **Guild contracts** for the original
+open-ended game. Find Maren, investigate the landmark in each biome, fight the
+encounter, and return to the guild. The finale has a player choice. Story
+checkpoints are independent of the original wallet and manual save slots;
+**Continue story** restores the last safe campaign checkpoint. Starting a new
+story replaces only the campaign checkpoint, after confirmation.
+
+New controls: **Q** locks onto a nearby enemy, **J** opens the story journal.
+A quick frontal guard can parry, shields have increasing mitigation, dodges
+consume stamina, and wardens become more dangerous at low health. Keep an eye
+on the attack telegraphs. Touch devices have equivalent controls and may use
+portrait or landscape without a forced rotation. Low is the mobile default;
+High enables bloom and greater shadow/detail settings.
+
+The title key art and sky/ground textures are original AI-generated visual
+assets made for this edition; the in-game models retain their existing asset
+licenses in `public/assets/licenses`. The title art is an illustration, not a
+rendered gameplay frame.
+
+### Hosting
+
+`npm run build` generates `dist/`, the static assets directory for the existing
+`ravenhold` Worker. Confirm the gaming Cloudflare account and target Worker
+before deploying. `wrangler.toml` references the existing Worker name and
+preserves its compatibility date; no database, account key, or secret is
+required in the repository.

@@ -36,10 +36,10 @@ export class Input {
   _bind() {
     window.addEventListener('keydown', (e) => {
       // let the browser keep its own shortcuts
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (!this.keys.has(e.code)) this.justPressed.add(e.code);
       this.keys.add(e.code);
-      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) {
+      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
         e.preventDefault();
       }
     });
@@ -87,7 +87,7 @@ export class Input {
   }
 
   requestLock() {
-    if (!this.locked) this.canvas.requestPointerLock?.();
+    if (!this.locked) { try { this.canvas.requestPointerLock?.()?.catch?.(() => {}); } catch {} }
   }
 
   /** Flip the horizontal look axis and remember the choice across runs. */

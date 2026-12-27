@@ -12,6 +12,9 @@ import { MissionSystem } from './Missions.js';
 import { allSlots, clearSlot, readSlot, writeSlot } from './Saves.js';
 import { Dialogue } from './Dialogue.js';
 import { Cutscene, introCutscene } from './Cutscene.js';
+import { Story, CHAPTERS, readCheckpoint, writeCheckpoint, clearCheckpoint } from './Story.js';
+import { StoryLandmarks } from './world/StoryLandmarks.js';
+import { ContactShadows } from './world/ContactShadows.js';
 
 /**
  * Orchestrates everything: the world, the player, the guild loop, missions and
@@ -51,13 +54,15 @@ export class Game {
     this.enemies = [];
     this.pools = { imp: [], puglin: [], warden: [] };
     this.npcs = [];
+    this.citizens=[];
 
     this.progression = new Progression().load();
     this.missions = new MissionSystem(this.progression);
     this.dialogue = new Dialogue((current, active, isInput, typed) => {
       this.ui.showDialogue(current, active, isInput, typed);
       this.blocked = active;
-      if (!active) this.input.requestLock?.();
+      if(active && isInput) this.input.releaseLock?.();
+      if (!active && this.state==='playing') this.input.requestLock?.();
     });
 
     this.kills = 0;
@@ -74,6 +79,8 @@ export class Game {
     this._spawnRegionId = null;
 
     this._tmp = new THREE.Vector3();
+    this.story = null;
+    this.lockedEnemy = null;
   }
 
   // ------------------------------------------------------------------ setup
@@ -86,6 +93,7 @@ export class Game {
     });
 
     this.effects = new Effects(this.scene, this.engine.camera);
+    this.landmarks = new StoryLandmarks(this.world);
     this.cameraRig = new CameraRig(this.engine.camera, this.input, this.world);
 
     this.player = new Player({
@@ -105,13 +113,17 @@ export class Game {
     this.applyEquipment();
 
     await this._spawnGuildNpcs();
+    this._spawnCitizens();
+    this.contactShadows=new ContactShadows(this.world);
 
     // a floating marker over the mission board, so nobody has to hunt for it
     this._createBoardMarker();
 
     // compile every shader variant (world, guild lamps, monsters) behind the
     // loading screen, so the first fight cannot stall on a shader compile
-    await this._warmup();
+    if(this.graphics){this.graphics.applyWorld(this.engine,this.world,this.effects);}
+    // Do not render multiple heavyweight warm-up frames on low-end GPUs.
+    if(this.graphics?.preset==='high') await this._warmup();
     onProgress(1);
   }
 
@@ -223,6 +235,13 @@ export class Game {
   /** Where should the player go next? */
   _objectiveTarget() {
     const inGuild = this.world.area === 'guild';
+    if (this.story && !this.story.finished) {
+      if(inGuild){
+        if(['briefing','return','choice'].includes(this.story.phase)){const d=this.world.guild.anchors.desk;return {label:'Maren',x:d.x,z:d.z};}
+        const e=this.world.guildExitTrigger;return {label:'Guild exit',x:e.x,z:e.z};
+      }
+      if(['investigate','combat'].includes(this.story.phase)){const a=this.landmarks.current(this.story);return {label:this.story.phase==='combat'?this.story.current.encounter:this.story.current.relic,x:a.x,z:a.z};}
+    }
     if (inGuild) {
       if (!this.missions.active) {
         const b = this.world.guild.anchors.board;
@@ -342,16 +361,36 @@ export class Game {
     }
   }
 
+  _spawnCitizens(){
+    const spots=[
+      [6,3,'rangerF','guard','Lysa, Gate Watch',['The bell was the only sound louder than the forest. Maren knows what happened.']],
+      [-5,1,'peasantM','idle','Oren, Miller',['Take the north road to the guild. The wilds are no place for an unarmed traveller.']],
+      [4,-11,'peasantF','table1','Tamsin, Merchant',['Bors has the best steel in the city. Spend a little coin before the road takes the rest.']],
+    ];
+    for(const [x,z,outfit,role,name,lines] of spots){
+      const p=new THREE.Vector3(x,0,z);this.world.worldColliders.resolve(p,.6);
+      const npc=new Npc({assets:this.assets,outfit,role,name,lines,position:[p.x,this.world.groundAt(p.x,p.z),p.z],yaw:Math.PI});
+      this.scene.add(npc.root);this.citizens.push(npc);
+    }
+  }
+
   // ------------------------------------------------------------- lifecycle
 
-  startRun() {
-    this._clearEnemies();
+  startRun(mode = 'hunt') {
+    this.story = mode === 'story' ? new Story() : null;
+    this.lockedEnemy = null;
+    if(this.story) clearCheckpoint();
+    this.engine.setPaused(false);
+    this.cutscene?.skip();
+    this.dialogue.skip();
+    for(const e of this.enemies)e.despawn();
     this.enemies.length = 0;
     this._missionId = null;
     this._spawnRegionId = null;
 
-    this.progression = new Progression().load();
+    this.progression = this.story ? new Progression(false) : new Progression().load();
     this.missions = new MissionSystem(this.progression);
+    if(this.story){this.progression.gold=160;this.progression.shield='buckler';this.missions.offers=[];}
 
     this.kills = 0;
     this.combo = 0;
@@ -365,18 +404,22 @@ export class Game {
 
     this.player.progression = this.progression;
     this.player.reset();
+    this.player.name=this.story?'Rowan':'Ranger';
     this.applyEquipment();
 
     this.world.exitGuild();
     const [sx, sz] = this.world.city.spawnPoint;
     this.player.root.position.set(sx, this.world.groundAt(sx, sz), sz);
+    this.world.colliders.resolve(this.player.root.position,.7);
     this.player.root.rotation.y = Math.PI;
-    this.cameraRig.yaw = Math.PI;
+    this.cameraRig.yaw = 0;
     this.cameraRig.pitch = 0.26;
     this.cameraRig.snapTo(this.player.root.position);
+    this.world._updateChunks(this.player.root.position,true);
     this.effects.clearFloaters();
 
     this.state = 'playing';
+    this.engine.rendering=true;
     this.blocked = true;
     this.ui.showGame();
     this.ui.setGold(this.progression.gold);
@@ -387,6 +430,8 @@ export class Game {
     this.ui.setPrompt(null);
     this.audio.setMusic('town');
 
+    this._syncStoryHud();
+    if(this.story) this._checkpoint();
     this._playIntro();
   }
 
@@ -419,6 +464,7 @@ export class Game {
   }
 
   _showPauseScreen() {
+    document.getElementById('btn-journal').hidden=!this.story;
     this.ui.showPause(this._pauseStats());
   }
 
@@ -474,7 +520,7 @@ export class Game {
   }
 
   /** Snapshot the whole run into one of four branches. */
-  saveToSlot(index) {
+  snapshotRun() {
     const p = this.player;
     const inGuild = this.world.area === 'guild';
     const location = inGuild
@@ -482,6 +528,7 @@ export class Game {
       : (this.world.regionAt(p.root.position.x, p.root.position.z)?.name || CITY.name);
     const data = {
       v: 1,
+      story: this.story?.toJSON() ?? null,
       savedAt: Date.now(),
       name: p.name || 'Ranger',
       registered: !!this._registered,
@@ -508,15 +555,35 @@ export class Game {
         mission: this.missions.trackerText || 'No contract',
       },
     };
-    return writeSlot(index, data);
+    return data;
+  }
+
+  saveToSlot(index){ return writeSlot(index,this.snapshotRun()); }
+
+  _checkpoint(){
+    if(!this.story || this.player.dead) return;
+    const data=this.snapshotRun();
+    data.health=this.progression.maxHealth; data.stamina=this.progression.maxStamina;
+    writeCheckpoint(data); this._syncStoryHud();
   }
 
   /** Restore a branch: wallet, equipment, contract, place, health and camera. */
   loadFromSlot(index) {
     const data = readSlot(index);
-    if (!data || !data.progression) return false;
+    return this._restoreRun(data, 'Branch '+(index+1)+' loaded');
+  }
 
-    const progression = new Progression().restore(data.progression);
+  continueStory(){return this._restoreRun(readCheckpoint(),'Journey resumed');}
+
+  _restoreRun(data, message){
+    if (!data || !data.progression) return false;
+    this.engine.rendering=true;
+    document.body.classList.remove('cinematic');
+    this.story=data.story?new Story(data.story):null;
+    this.lockedEnemy=null;
+    this.cutscene?.skip();
+
+    const progression = new Progression(!this.story).restore(data.progression);
     const missions = new MissionSystem(progression).restore(data.missions || {});
     this.progression = progression;
     this.missions = missions;
@@ -572,7 +639,7 @@ export class Game {
     p.impulse.set(0, 0, 0);
     if (p.clips?.idle) p.play('idle', { clip: p.clips.idle, fade: 0.2, restart: true });
 
-    this._clearEnemies();
+    for(const e of this.enemies)e.despawn();
     this.enemies.length = 0;
     this._missionId = missions.active ? missions.active.id : null;
     this._spawnRegionId = null;
@@ -602,21 +669,30 @@ export class Game {
       this.engine.setPaused(false);
       this.ui.showGame();
     }
-    if (needsRegistration) this._startRegistration();
-    this.ui.banner(`Branch ${index + 1} loaded`, `${region.name} · Level ${progression.level}`);
+    if (needsRegistration && !this.story) this._startRegistration();
+    else if (inGuild && this.story?.phase==='briefing') this._storyBriefing();
+    this._syncStoryHud();
+    this.ui.banner(message, `${region.name} · Level ${progression.level}`);
     return true;
   }
 
   toTitle() {
+    if(this.cutscene?.active){this.cutscene.skip();}
     this.state = 'title';
+    this.engine.rendering=false;
     this.engine.setPaused(false);
     this.dialogue.skip();
     this.blocked = false;
     this.ui.showTitle();
+    this.input.releaseLock();
+    document.body.classList.remove('cinematic');
+    this._syncStoryHud();
+    this.world.exitGuild();
   }
 
   onPlayerDeath() {
     this.state = 'over';
+    this.blocked=true;this.input.releaseLock();
     this.overTimer = 0;
     this.engine.addShake(0.8);
     this.effects.screenFlash(0.55);
@@ -631,17 +707,25 @@ export class Game {
       onObjective: (text) => this.ui.setObjective(text, 'The Guild hall stands on the north side of the square.'),
       onFinish: () => {
         this.blocked = false;
+        document.body.classList.remove('cinematic');
         this.ui.setObjective('Enter the Guild hall', 'North side of the square, past the market stalls.');
         // the rig has been idle during the cutscene; put it behind the player
         // before handing control back so the camera does not snap
-        this.cameraRig.yaw = Math.PI;
+        this.cameraRig.yaw = 0;
         this.cameraRig.pitch = 0.26;
         this.cameraRig.snapTo(this.player.root.position);
         this.input.requestLock();
       },
     });
     const guildPos = [this.world.city.guild.center[0], this.world.city.guild.center[1]];
-    this.cutscene.play(introCutscene(CITY.name, guildPos));
+    const beats=introCutscene(CITY.name, guildPos);
+    if(this.story){
+      beats[1].lines=[{speaker:'Chronicler',text:'For a hundred years the bell of Ravenshold has kept the wilds at bay. Last night, it fell silent.'}];
+      beats[3].lines=[{speaker:'Chronicler',text:'You are Rowan, a ranger returned from the border. Three watchfires have failed. Your city has one last chance.'},{speaker:'Chronicler',text:'Find Maren in the guild hall. The oath is yours to carry.'}];
+      for(const b of beats) if(b.type==='camera') b.duration*=0.67;
+    }
+    this.cutscene.play(beats);
+    document.body.classList.add('cinematic');
   }
 
   // ----------------------------------------------------------------- areas
@@ -665,12 +749,16 @@ export class Game {
       this.player.root.position.copy(p);
       this.player.root.rotation.y = Math.PI;
       this.player.velocity.set(0, 0, 0);
-      this.cameraRig.yaw = Math.PI;
+      this.cameraRig.yaw = 0;
       this.cameraRig.snapTo(p);
       this.ui.setRegion('Guild hall');
       this.ui.clearObjective();
 
-      if (!this._registered) {
+      if(this.story){
+        this._registered=true;this._refreshObjective();
+        if(this.story.phase==='briefing') this._storyBriefing();
+        else if(this.story.phase==='choice') this._storyChoice();
+      } else if (!this._registered) {
         this._startRegistration();
       } else if (this.missions.isComplete) {
         this.ui.setObjective('Collect your pay', 'Speak to Maren at the desk.');
@@ -689,7 +777,8 @@ export class Game {
       const [gx, gz] = this.world.city.guild.doorWorld;
       this.player.root.position.set(gx, this.world.groundAt(gx, gz), gz + 2.5);
       this.player.velocity.set(0, 0, 0);
-      this.cameraRig.yaw = 0;
+      this.player.root.rotation.y=0;
+      this.cameraRig.yaw = Math.PI;
       this.cameraRig.snapTo(this.player.root.position);
       this.ui.setRegion(CITY.name);
       this._refreshObjective();
@@ -711,6 +800,7 @@ export class Game {
       if (id === 'city') {
         const [gx, gz] = this.world.city.spawnPoint;
         this.player.root.position.set(gx, this.world.groundAt(gx, gz), gz);
+        this.player.root.rotation.y=Math.PI;this.cameraRig.yaw=0;
         this.ui.setRegion(CITY.name);
       } else {
         const region = regionById(id);
@@ -728,12 +818,16 @@ export class Game {
         this.ui.setRegion(region.name);
       }
       this.player.velocity.set(0, 0, 0);
+      this.world.colliders.resolve(this.player.root.position,0.7);
+      this.player.root.position.y=this.world.groundAt(this.player.root.position.x,this.player.root.position.z);
+      for(const e of this.enemies)e.despawn();this.enemies.length=0;this._spawnRegionId=null;this.lockedEnemy=null;
       this.cameraRig.snapTo(this.player.root.position);
       this._refreshObjective();
     });
   }
 
   _refreshObjective() {
+    if(this.story && !this.story.finished){this._storyObjective();return;}
     const inGuild = this.world.area === 'guild';
     const m = this.missions.active;
 
@@ -784,6 +878,12 @@ export class Game {
       return null;
     }
 
+    if(this.story && this.story.phase==='investigate'){
+      const a=this.landmarks.current(this.story);
+      if(Math.hypot(p.x-a.x,p.z-a.z)<4.5) return {kind:'storyRelic',label:'Investigate '+this.story.current.relic};
+    }
+    const citizen=Npc.nearest(this.citizens,p.x,p.z,2.8);
+    if(citizen) return {kind:'npc',label:'Speak with '+citizen.displayName,npc:citizen};
     // outside: the guild door, then the gate waystone
     const door = this.world.city.guild.doorWorld;
     if (Math.hypot(p.x - door[0], p.z - door[1]) < 3.6) {
@@ -804,6 +904,7 @@ export class Game {
     this.audio.uiClick();
 
     switch (target.kind) {
+      case 'storyRelic': this._storyInvestigate(); break;
       case 'guildDoor': this.enterGuild(); break;
       case 'exit': this.exitGuild(); break;
       case 'board': this.openBoard(); break;
@@ -848,6 +949,13 @@ export class Game {
   }
 
   _talkReceptionist() {
+    if(this.story&&!this.story.finished){
+      if(this.story.phase==='briefing') this._storyBriefing();
+      else if(this.story.phase==='return') this._storyTurnIn();
+      else if(this.story.phase==='choice') this._storyChoice();
+      else this.dialogue.start([{speaker:'Maren',text:'Follow the light of the shard. The city is counting on you.'}]);
+      return;
+    }
     if (this.missions.isComplete) {
       this._turnInMission();
       return;
@@ -899,6 +1007,7 @@ export class Game {
   // ----------------------------------------------------------------- panels
 
   openBoard() {
+    if(this.story&&!this.story.finished){this._talkReceptionist();return;}
     this.blocked = true;
     this.input.releaseLock();
     this.ui.openMissionBoard({
@@ -957,6 +1066,7 @@ export class Game {
     this.player.health = Math.min(this.player.health, this.progression.maxHealth);
     this.player.stamina = Math.min(this.player.stamina, this.progression.maxStamina);
     this.ui.setGold(this.progression.gold);
+    if(this.story&&this.world.area==='guild') this._checkpoint();
     refresh();
   }
 
@@ -1061,16 +1171,22 @@ export class Game {
     this.ui.setKills(this.kills);
 
     const region = this.world.regionAt(enemy.root.position.x, enemy.root.position.z);
-    const counted = this.missions.onKill(enemy.type, region ? region.id : null);
-    if (counted) this._refreshObjective();
+    const counted = this.missions.onKill(enemy.type, enemy.storyRegionId || (region ? region.id : null));
+    if (counted) {
+      if(this.story && this.story.phase==='combat' && this.missions.isComplete){
+        this.story.phase='return';this._checkpoint();
+        this.ui.banner('Shard recovered', 'Return to the guild');
+      }
+      this._refreshObjective();
+    }
 
     if (enemy.def.boss) {
-      this.ui.banner('Warden slain', 'The pack will scatter');
+      this.ui.banner(this.story ? 'The Hollow Warden falls' : 'Warden slain', 'The pack will scatter');
       this.effects.screenFlash(0.4);
       this.engine.addShake(0.7);
     }
 
-    if (this.missions.isComplete && this.missions.active) {
+    if (!this.story && this.missions.isComplete && this.missions.active) {
       this.ui.banner('Contract complete', 'Return to the guild for your pay');
     }
   }
@@ -1107,6 +1223,7 @@ export class Game {
       this.scene.add(enemy.root);
       pool.push(enemy);
     }
+    enemy.storyRegionId = this.story?.phase==='combat' ? this.story.current.regionId : null;
     enemy.spawn(x, z);
     this.enemies.push(enemy);
     return enemy;
@@ -1132,6 +1249,7 @@ export class Game {
     if (!region || region.id === CITY.id) {
       this._spawnRegionId = null;
       if (region && this.enemies.length) this._clearEnemies();
+      if (!region && this.story?.phase==='combat') this._clearEnemies();
       return;
     }
 
@@ -1146,6 +1264,7 @@ export class Game {
     if (this.player.dead) return;
 
     const mission = this.missions.active;
+    if(this.story && !this.story.finished && this.story.phase!=='combat'){if(this.enemies.some(e=>e.state!=='dead')) this._clearEnemies();return;}
     if (!mission || mission.regionId !== region.id) {
       this._spawnRegionId = null;
       return;
@@ -1159,7 +1278,9 @@ export class Game {
 
     const entered = this._spawnRegionId !== region.id;
     this._spawnRegionId = region.id;
-    if (!entered || this.enemies.length > 0) return;
+    if (this.enemies.some(e=>e.state !== 'dead')) return;
+    if (!entered && this.spawnTimer > 0) {this.spawnTimer-=dt;return;}
+    this.spawnTimer=1.4;
 
     this._spawnMissionPack(mission, region, p);
   }
@@ -1168,7 +1289,11 @@ export class Game {
   _spawnMissionPack(mission, region, p) {
     const table = BIOME_POPULATION[region.biome] || BIOME_POPULATION.forest;
     const types = [];
-    if (mission.type === 'elite') {
+    if(mission.story && this.story){
+      const c=this.story.current;
+      if(c.type==='elite') types.push(...c.enemies);
+      else types.push(...c.enemies.slice(mission.progress));
+    } else if (mission.type === 'elite') {
       types.push('warden');
       for (let i = 0; i < SPAWN.eliteGuards; i++) types.push(this._rollMob(table));
     } else {
@@ -1178,7 +1303,7 @@ export class Game {
 
     let spawned = 0;
     for (const type of types) {
-      const spot = this._findSpawnPoint(p, region);
+      const spot = this._findSpawnPoint(p, region, !!mission.story);
       if (!spot) continue;
       this._spawnEnemy(type, spot[0], spot[1]);
       spawned++;
@@ -1207,32 +1332,32 @@ export class Game {
    * player. If they are hugging the region edge it falls back toward the centre
    * instead of spawning in the neighbouring biome.
    */
-  _findSpawnPoint(p, region) {
+  _findSpawnPoint(p, region, story = false) {
     const [cx, cz] = region.center;
     for (let i = 0; i < 14; i++) {
       const a = Math.random() * Math.PI * 2;
-      const r = SPAWN.spawnAt[0] + Math.random() * (SPAWN.spawnAt[1] - SPAWN.spawnAt[0]);
+      const r = story ? 9+Math.random()*8 : SPAWN.spawnAt[0] + Math.random() * (SPAWN.spawnAt[1] - SPAWN.spawnAt[0]);
       let x = p.x + Math.cos(a) * r;
       let z = p.z + Math.sin(a) * r;
-      if (this.world.regionAt(x, z)?.id === region.id) return [x, z];
+      if (this.world.regionAt(x, z)?.id === region.id && !this.world.colliders.blocked(x,z,1.7)) return [x, z];
 
       const dx = cx - p.x;
       const dz = cz - p.z;
       const len = Math.hypot(dx, dz) || 1;
       x = p.x + (dx / len) * r;
       z = p.z + (dz / len) * r;
-      if (this.world.regionAt(x, z)?.id === region.id) return [x, z];
+      if (this.world.regionAt(x, z)?.id === region.id && !this.world.colliders.blocked(x,z,1.7)) return [x, z];
     }
     const a = Math.random() * Math.PI * 2;
     const r = Math.random() * region.radius * 0.6;
     const x = cx + Math.cos(a) * r;
     const z = cz + Math.sin(a) * r;
-    return this.world.regionAt(x, z)?.id === region.id ? [x, z] : null;
+    return this.world.regionAt(x, z)?.id === region.id && !this.world.colliders.blocked(x,z,1.7) ? [x, z] : null;
   }
 
   /** Combat is suspended indoors: the pack waits outside, hidden. */
   _setEnemiesVisible(visible) {
-    for (const e of this.enemies) e.root.visible = visible;
+    for (const e of this.enemies) {e.root.visible = visible;if(!visible && e.warning)e.warning.visible=false;}
   }
 
   /** Drop the living pack; corpses are left to finish their death animation. */
@@ -1264,8 +1389,6 @@ export class Game {
     );
 
     if (this.state === 'title') {
-      this._titleCamera(rawDt);
-      this.effects.update(dt, rawDt);
       return;
     }
 
@@ -1300,6 +1423,7 @@ export class Game {
       this.ui.update(rawDt);
       if (this.overTimer > 2.4 && !this._overShown) {
         this._overShown = true;
+        document.getElementById('btn-again').textContent=this.story?'Retry checkpoint':'Fight again';
         this.ui.showGameOver({
           title: this.progression.missionsDone >= 3 ? 'The guild will want a word' : 'You fell',
           subtitle: `${this.progression.missionsDone} contract${this.progression.missionsDone === 1 ? '' : 's'} fulfilled`,
@@ -1319,7 +1443,7 @@ export class Game {
     this.player.update(dt);
 
     const inGuild = this.world.area === 'guild';
-    if (!inGuild) {
+    if (!inGuild && !this.blocked) {
       for (let i = this.enemies.length - 1; i >= 0; i--) {
         this.enemies[i].update(dt);
       }
@@ -1327,8 +1451,12 @@ export class Game {
     if (inGuild) {
       for (const n of this.npcs) n.update(dt, this.player.root.position);
     }
+    for(const n of this.citizens){n.root.visible=!inGuild&&Math.hypot(n.root.position.x-this.player.root.position.x,n.root.position.z-this.player.root.position.z)<48;if(n.root.visible)n.update(dt,this.player.root.position);}
 
-    if (!inGuild) this._updateSpawning(dt);
+    if (!inGuild && !this.blocked) this._updateSpawning(dt);
+    this.landmarks.update(rawDt,this.story);
+    this.contactShadows.update(this);
+    this._updateTargetLock(dt);
 
     if (this.combo > 0) {
       this.comboTimer -= dt;
@@ -1367,7 +1495,7 @@ export class Game {
     if (this._handleDialogueInput()) return;
 
     if (this.ui.panelOpen) {
-      if (this.input.wasPressed('Escape') || this.input.wasPressed('KeyM')) this.closePanels();
+      if (this.input.wasPressed('Escape') || this.input.wasPressed('KeyM') || this.input.wasPressed('KeyJ')) this.closePanels();
       return;
     }
 
@@ -1376,6 +1504,8 @@ export class Game {
       return;
     }
 
+    if (this.input.wasPressed('KeyJ') && this.story){this.openJournal();return;}
+    if (this.input.wasPressed('KeyQ')){this._toggleTargetLock();return;}
     if (this.input.wasPressed('KeyM')) {
       this.openMap();
       return;
@@ -1403,9 +1533,110 @@ export class Game {
       : (this.world.regionAt(p.root.position.x, p.root.position.z) || CITY);
     this.ui.setRegion(region.name || CITY.name);
 
-    this.ui.setLockOn(this.blocked ? null : this.nearestEnemy(
+    this.ui.setBoss(this.blocked?null:this.enemies.find(e=>e.def.boss&&e.active&&e.state!=='dead'&&Math.hypot(e.root.position.x-p.root.position.x,e.root.position.z-p.root.position.z)<38),this.story?.current?.encounter);
+    this.ui.setLockOn(this.blocked ? null : this.lockedEnemy || this.nearestEnemy(
       p.root.position.x, p.root.position.z, 9, Math.PI * 0.95, p.root.rotation.y,
     ), this.engine.camera);
+  }
+
+  // --------------------------------------------------------- main campaign
+  _syncStoryHud(){
+    const c=this.story?.current;
+    document.getElementById('chapter-tag').textContent=this.story&&!this.story.finished?'CHAPTER '+c.numeral+' / III':'GUILD CONTRACT';
+    const b=document.getElementById('btn-continue'); b.hidden=!readCheckpoint();
+    if(this.story?.finished) document.getElementById('chapter-tag').textContent='CAMPAIGN COMPLETE';
+  }
+  _storyObjective(){
+    const st=this.story,c=st.current, inGuild=this.world.area==='guild';
+    this._objectiveRegionId=['investigate','combat'].includes(st.phase)?c.regionId:null;
+    let title=c.title, body='';
+    if(st.phase==='briefing')body='Speak with Maren in the Guild Hall.';
+    if(st.phase==='investigate')body=inGuild?'Use M to travel to '+regionById(c.regionId).name+'.':'Follow the compass and investigate '+c.relic+'.';
+    if(st.phase==='combat')body='Defeat '+c.encounter+'.';
+    if(st.phase==='return')body='Return to Maren with the shard.';
+    if(st.phase==='choice')body='Decide the fate of the final seal with Maren.';
+    this.ui.setObjective(title, body, st.phase==='combat'?{value:this.missions.active?.progress||0,max:c.target}:null);
+    this._syncStoryHud();
+  }
+  _storyBriefing(){
+    const st=this.story,c=st.current;
+    if(st.phase!=='briefing')return;
+    this._registered=true;
+    this.missions.active=st.createMission();
+    st.phase='investigate';
+    this._checkpoint(); // safe guild checkpoint, even if dialogue is skipped
+    this._storyObjective();
+    this.ui.chapter(c.numeral,c.title,regionById(c.regionId).name);
+    this.dialogue.start(c.briefing.map(text=>({speaker:'Maren',text})));
+  }
+  _storyInvestigate(){
+    const st=this.story;if(st.phase!=='investigate')return;
+    st.phase='combat';this._spawnRegionId=null;
+    this._checkpoint();this._storyObjective();
+    const a=this.landmarks.current(st),cl=this.engine.camera,origin=cl.position.toArray(),y=this.world.groundAt(a.x,a.z);
+    this.blocked=true;
+    this.cutscene=new Cutscene({camera:cl,dialogue:this.dialogue,onFinish:()=>{
+      document.body.classList.remove('cinematic');this.blocked=false;this.player.frozen=false;
+      this.cameraRig.snapTo(this.player.root.position);this.input.requestLock?.();
+      this.ui.banner('Encounter',st.current.encounter);
+      this.engine.addShake(.28);
+    }});
+    document.body.classList.add('cinematic');
+    this.cutscene.play([{type:'camera',from:origin,to:[a.x+4.8,y+2.8,a.z+4.4],look:[a.x,y+1.5,a.z],lookTo:[a.x,y+2,a.z],duration:2.35},
+      {type:'dialogue',lines:[{speaker:'Rowan',text:st.current.discovery}]}]);
+  }
+  _storyTurnIn(){
+    const st=this.story,c=st.current;
+    if(st.phase!=='return')return;
+    const mission=this.missions.turnIn();
+    if(!mission)return;
+    this.player.heal(this.progression.maxHealth);
+    if(st.chapter===0){this.progression.weapon='iron';this.progression.shield='buckler';}
+    if(st.chapter===1){this.progression.weapon='steel';this.progression.shield='kite';this.progression.upgrades.health=Math.max(2,this.progression.upgrades.health);this.player.health=this.progression.maxHealth;}
+    this.applyEquipment();this.audio.waveClear();this.ui.setGold(this.progression.gold);
+    if(st.chapter===CHAPTERS.length-1){st.phase='choice';st.ending=null;}
+    else {st.chapter++;st.phase='briefing';}
+    this.missions.offers=[];this._checkpoint();this._storyObjective();
+    this.dialogue.start(c.aftermath.map(text=>({speaker:'Maren',text})),{onComplete:()=>{if(st.phase==='choice')this._storyChoice();else this._storyBriefing();}});
+  }
+  openJournalFromPause(){
+    if(this.state!=='paused'||!this.story)return;
+    this.ui.hidePause();this.ui.openJournal(CHAPTERS,this.story,()=>{this.ui.closePanel();this._showPauseScreen();});
+  }
+  openJournal(){
+    this.blocked=true;this.input.releaseLock();
+    this.ui.openJournal(CHAPTERS,this.story,()=>this.closePanels());
+  }
+  _storyChoice(){
+    if(this.story.phase!=='choice')return;
+    this.blocked=true;this.input.releaseLock();
+    this.ui.openEndingChoice(choice=>this._finishStory(choice),()=>this.closePanels());
+  }
+  _finishStory(choice){
+    if(this.story?.phase!=='choice'||!['restore','release'].includes(choice))return;
+    this.ui.closePanel();this.story.ending=choice;this.story.phase='completed';
+    this.missions.refresh();this.blocked=true;this._checkpoint();
+    this.ui.chapter('FIN',choice==='restore'?'The Bell Rings Again':'A New Dawn','Ravenshold saved');
+    this.dialogue.start([{speaker:'Maren',text:choice==='restore'?'The seal holds, and the watchfires answer. Your oath will be remembered.':'The old oath is broken. For the first time in a century, we will guard our own walls.'},{speaker:'Chronicler',text:'Rowan returned as a ranger. Rowan leaves as the Keeper of Ravenshold.'}],{onComplete:()=>{this.blocked=false;this._refreshObjective();this.ui.banner('Campaign complete','Guild contracts unlocked');}});
+    this._refreshObjective();
+  }
+  _toggleTargetLock(){
+    if(this.lockedEnemy){this.lockedEnemy=null;return;}
+    const p=this.player.root.position;
+    this.lockedEnemy=this.nearestEnemy(p.x,p.z,22,Math.PI*2,this.player.root.rotation.y);
+  }
+  _updateTargetLock(dt){
+    const e=this.lockedEnemy,p=this.player.root.position;
+    if(!e)return;
+    if(!e.active||e.state==='dead'||this.world.area==='guild'||Math.hypot(e.root.position.x-p.x,e.root.position.z-p.z)>28){this.lockedEnemy=null;return;}
+    if(this.blocked)return;
+    const yaw=Math.atan2(p.x-e.root.position.x,p.z-e.root.position.z);
+    const d=Math.atan2(Math.sin(yaw-this.cameraRig.yaw),Math.cos(yaw-this.cameraRig.yaw));
+    this.cameraRig.yaw+=d*Math.min(1,dt*6);
+  }
+  onBossEnrage(enemy){
+    this.ui.banner('Wrath of the Warden','Its attacks quicken. Dodge the windup.');
+    this.effects.screenFlash(.25);this.engine.addShake(.55);
   }
 
   _titleCamera(rawDt) {

@@ -10,14 +10,14 @@
 export const PRESETS = {
   low: {
     label: 'Low',
-    pixelRatio: 1.0,
+    pixelRatio: 0.85,
     shadows: false,
     shadowMap: 768,
     shadowRadius: 26,
-    drawDistance: 120,
+    drawDistance: 46,
     particles: 0.5,
-    detail: 0.6,
-    ground: 0.35,
+    detail: 0.58,
+    ground: 0.16,
   },
   medium: {
     label: 'Medium',
@@ -25,10 +25,10 @@ export const PRESETS = {
     shadows: true,
     shadowMap: 1024,
     shadowRadius: 36,
-    drawDistance: 170,
+    drawDistance: 88,
     particles: 0.7,
     detail: 0.72,
-    ground: 0.5,
+    ground: 0.35,
   },
   high: {
     label: 'High',
@@ -36,7 +36,7 @@ export const PRESETS = {
     shadows: true,
     shadowMap: 2048,
     shadowRadius: 48,
-    drawDistance: 320,
+    drawDistance: 168,
     particles: 1,
     detail: 1,
     ground: 1,
@@ -73,6 +73,7 @@ export class GraphicsSettings {
     engine.pixelRatioCap = Math.min(window.devicePixelRatio, cfg.pixelRatio);
     engine.setPixelRatio(engine.pixelRatioCap);
     engine.renderer.shadowMap.enabled = cfg.shadows;
+    engine.setCinematicFX(this.preset==='high');
   }
 
   /** World-side settings; call after build and whenever the preset changes. */
@@ -96,6 +97,8 @@ export class GraphicsSettings {
     }
     engine.renderer.shadowMap.enabled = cfg.shadows;
     world.drawDistance = cfg.drawDistance;
+    world._chunksDirty = true;
+    world._chunkTimer = 0;
     world.setDetail(cfg.detail, cfg.ground);
     if (effects) effects.density = cfg.particles;
   }

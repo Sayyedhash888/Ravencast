@@ -4,6 +4,9 @@ import { ColliderSet } from './Collision.js';
 import { buildCity } from './City.js';
 import { buildBiomes } from './Biomes.js';
 import { buildGuildInterior, INTERIOR_ORIGIN } from './GuildInterior.js';
+import { Atmosphere } from './Atmosphere.js';
+import { CityDressing } from './CityDressing.js';
+import { NearFoliage } from './NearFoliage.js';
 
 /**
  * Assembles and owns the world: one terrain, one city, three biome regions and
@@ -16,15 +19,15 @@ import { buildGuildInterior, INTERIOR_ORIGIN } from './GuildInterior.js';
  * sky sphere.
  */
 
-const SUN_DIR = new THREE.Vector3(-0.55, 0.62, -0.42).normalize();
+const SUN_DIR = new THREE.Vector3(-0.57, 0.40, -0.42).normalize();
 
 const DEFAULT_SKY = [0x3f6a93, 0xf2d3a2, 0xc9bb9a];
 const SKY_TINTS = {
-  forest: { tint: 0xd8e4d0, fog: 0xc4d2b8, density: 0.0090 },
-  blight: { tint: 0xd8a882, fog: 0xb08a6a, density: 0.0105 },
-  desert: { tint: 0xffeccc, fog: 0xe4cfa0, density: 0.0060 },
-  grassland: { tint: 0xffffff, fog: 0xc9bb9a, density: 0.0062 },
-  city: { tint: 0xffffff, fog: 0xc9bb9a, density: 0.0058 },
+  forest: { tint: 0xcdded8, fog: 0x91a89a, density: 0.0105 },
+  blight: { tint: 0xe5ae82, fog: 0xa17f75, density: 0.0120 },
+  desert: { tint: 0xffe6c4, fog: 0xd7b18a, density: 0.0078 },
+  grassland: { tint: 0xffffff, fog: 0x9da79a, density: 0.0066 },
+  city: { tint: 0xffffff, fog: 0xa2ab9f, density: 0.0065 },
 };
 
 export class World {
@@ -70,6 +73,11 @@ export class World {
         toneMapped: false,
       }),
     );
+    try{
+      const panorama=await new THREE.TextureLoader().loadAsync('/assets/art/sky.webp');
+      panorama.colorSpace=THREE.SRGBColorSpace;panorama.wrapS=THREE.RepeatWrapping;
+      this.sky.material.map.dispose();this.sky.material.map=panorama;this.sky.material.needsUpdate=true;
+    }catch{/* graduated sky fallback */}
     this.sky.renderOrder = -1000;
     scene.add(this.sky);
 
@@ -82,7 +90,7 @@ export class World {
       toneMapped: false,
       transparent: true,
     }));
-    this.sunSprite.scale.set(150, 150, 1);
+    this.sunSprite.scale.set(117, 117, 1);
     this.sunSprite.renderOrder = -999;
     scene.add(this.sunSprite);
 
@@ -94,7 +102,7 @@ export class World {
     }
 
     // --- lighting
-    this.sun = new THREE.DirectionalLight(0xffd9a0, 3.0);
+    this.sun = new THREE.DirectionalLight(0xffd4a0, 2.7);
     this.sun.position.copy(SUN_DIR).multiplyScalar(90);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(1024, 1024);
@@ -106,7 +114,7 @@ export class World {
     scene.add(this.sun);
     scene.add(this.sun.target);
 
-    this.hemi = new THREE.HemisphereLight(0xc6dcf0, 0x5c5a3a, 0.62);
+    this.hemi = new THREE.HemisphereLight(0xb6cde7, 0x424633, 0.9);
     scene.add(this.hemi);
 
     this.fill = new THREE.DirectionalLight(0xffc98a, 0.5);
@@ -114,7 +122,7 @@ export class World {
     scene.add(this.fill);
 
     // --- ground
-    this.ground = buildGround(seed);
+    this.ground = await buildGround(seed);
     scene.add(this.ground);
     onProgress(0.05);
 
@@ -155,6 +163,9 @@ export class World {
       this.interiorColliders.addBox(ox + halfW + t, oz, t, halfD + 4, 0);
     }
 
+    this.atmosphere = new Atmosphere(this);
+    this.nearFoliage=new NearFoliage(this);
+    try{this.cityDressing=await new CityDressing().build(this);}catch(error){console.warn("City accents unavailable",error);}
     onProgress(1);
     return this;
   }
@@ -210,8 +221,8 @@ export class World {
   }
 
   setInteriorLighting(inside) {
-    this.sun.intensity = inside ? 0.35 : 3.0;
-    this.hemi.intensity = inside ? 0.28 : 0.62;
+    this.sun.intensity = inside ? 0.35 : 2.7;
+    this.hemi.intensity = inside ? 0.43 : 0.9;
     this.fill.intensity = inside ? 0.1 : 0.5;
     // the hall is lit by its lamps; a sun shadow pass indoors only costs a
     // depth-program compile and a full shadow render for no visible gain
@@ -245,6 +256,9 @@ export class World {
     this.sun.target.updateMatrixWorld();
 
     this._updateAtmosphere(dt, playerPos);
+    this.atmosphere?.update(rawDt,playerPos);
+    this.cityDressing?.update(rawDt,playerPos);
+    this.nearFoliage?.update(rawDt,playerPos);
 
     // chunk visibility only needs rechecking a few times a second
     this._chunkTimer -= dt;
@@ -274,7 +288,10 @@ export class World {
       const visible = dist < d;
       if (moved || region._visible !== visible) {
         region._visible = visible;
-        for (const m of region.meshes) m.visible = visible;
+        for (const m of region.meshes) {
+          const sphere=m.boundingSphere;
+          m.visible=visible&&(!sphere||Math.hypot(sphere.center.x-playerPos.x,sphere.center.z-playerPos.z)-sphere.radius<d);
+        }
       }
     }
 
@@ -305,11 +322,12 @@ export class World {
    */
   setDetail(scale, groundScale = scale) {
     this.detailScale = scale;
+    if(this.ground?.material) this.ground.material.bumpScale=scale<.65?.065:.14;
     const ground = /Grass|Clover|Flower|Petal|Mushroom|Pebble|Fern|Plant|Bush/i;
     for (const m of this.biomes.meshes) {
       if (!m.isInstancedMesh) continue;
       const full = m.userData.fullCount ?? m.count;
-      const factor = ground.test(m.name) ? groundScale : scale;
+      const factor = ground.test(m.name) ? groundScale : 1;
       m.count = Math.max(1, Math.floor(full * factor));
     }
   }
@@ -328,7 +346,7 @@ export class World {
       const look = SKY_TINTS[key] || SKY_TINTS.grassland;
       this._targetFog.setHex(look.fog);
       this._targetTint.setHex(look.tint);
-      this._targetDensity = look.density;
+      this._targetDensity = look.density * (this.detailScale<.65 ? 1.65 : this.detailScale<.9 ? 1.22 : 1);
     }
 
     const k = Math.min(1, dt * 1.1);
@@ -367,25 +385,21 @@ export class World {
 // --------------------------------------------------------------------- sky
 
 function makeSkyTexture() {
-  const c = document.createElement('canvas');
-  c.width = 8;
-  c.height = 256;
-  const ctx = c.getContext('2d');
-  const g = ctx.createLinearGradient(0, 0, 0, 256);
-  g.addColorStop(0.00, '#2c4f77');
-  g.addColorStop(0.28, '#5b83a8');
-  g.addColorStop(0.52, '#a8b7ad');
-  g.addColorStop(0.62, '#f2d3a2');
-  g.addColorStop(0.70, '#d8bd93');
-  g.addColorStop(1.00, '#8e8567');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 8, 256);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.magFilter = THREE.LinearFilter;
-  tex.minFilter = THREE.LinearFilter;
-  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-  return tex;
+  const c = document.createElement('canvas');c.width=1024;c.height=512;
+  const ctx=c.getContext('2d'),g=ctx.createLinearGradient(0,0,0,512);
+  g.addColorStop(0,'#24374f');g.addColorStop(.23,'#526b83');g.addColorStop(.47,'#adb7b6');g.addColorStop(.59,'#e8c49d');g.addColorStop(.72,'#c1ae89');g.addColorStop(1,'#727765');ctx.fillStyle=g;ctx.fillRect(0,0,1024,512);
+  // Wraparound cloud banks, formed by a deterministic set of broad brush strokes.
+  let seed=7281;const rand=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296);
+  for(let i=0;i<350;i++){
+    const x=rand()*1024,y=70+rand()*225,r=18+rand()*125,h=.10+rand()*.25;
+    for(const dx of [-1024,0,1024]){
+      ctx.save();ctx.translate(x+dx,y);ctx.scale(1,h);
+      const cloud=ctx.createRadialGradient(0,0,0,0,0,r);
+      cloud.addColorStop(0,i%3===0?'rgba(219,212,193,.17)':'rgba(50,65,80,.17)');cloud.addColorStop(1,'rgba(90,100,110,0)');
+      ctx.fillStyle=cloud;ctx.fillRect(-r,-r,r*2,r*2);ctx.restore();
+    }
+  }
+  const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;tex.magFilter=THREE.LinearFilter;tex.minFilter=THREE.LinearFilter;tex.wrapS=THREE.RepeatWrapping;return tex;
 }
 
 function makeSunTexture() {

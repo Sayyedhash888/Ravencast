@@ -80,6 +80,7 @@ window.addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLInputElement) return;
   if (e.code === 'KeyM' && e.ctrlKey) return;
   if (e.code === 'Escape') {
+    if (game.cutscene?.active) { game.cutscene.skip(); return; }
     if (game.dialogue.active) { game.dialogue.skip(); return; }
     if (game.ui.panelOpen) {
       if (game.state === 'paused') game.closeSavePanel();
@@ -89,12 +90,10 @@ window.addEventListener('keydown', (e) => {
     if (game.state === 'playing') game.pause();
     else if (game.state === 'paused') game.resume();
   }
-  if (e.code === 'KeyM' && game.state === 'playing' && !game.dialogue.active) {
-    if (game.ui.panelOpen) game.closePanels();
-    else game.openMap();
-  }
+
 });
 
+document.getElementById('dialogue-hint').addEventListener('click',()=>{if(game.dialogue.active&&!game.dialogue.isInput)game.dialogue.next();});
 // dialogue text entry
 ui.bindDialogueInput({
   onType: (value) => game.dialogue.setTyped(value),
@@ -104,11 +103,19 @@ ui.bindDialogueInput({
 // ------------------------------------------------------------------ wiring
 
 document.getElementById('btn-start').addEventListener('click', () => {
+  if(!document.getElementById('btn-continue').hidden && !confirm('Start a new story? This replaces your campaign checkpoint. Manual saves are retained.'))return;
   audio.init();
   audio.uiClick();
-  game.startRun();
+  game.startRun('story');
   if (touchDevice) touchControls.enterFullscreen();
-  requestLock();
+});
+
+document.getElementById('skip-intro').addEventListener('click',()=>{game.cutscene?.skip();requestLock();});
+document.getElementById('btn-hunt').addEventListener('click',()=>{
+  audio.init();audio.uiClick();game.startRun('hunt');if(touchDevice)touchControls.enterFullscreen();
+});
+document.getElementById('btn-continue').addEventListener('click',()=>{
+  audio.init();audio.uiClick();game.continueStory();if(touchDevice)touchControls.enterFullscreen();requestLock();
 });
 
 document.getElementById('btn-resume').addEventListener('click', () => {
@@ -116,6 +123,10 @@ document.getElementById('btn-resume').addEventListener('click', () => {
   game.resume();
 });
 
+document.getElementById('btn-journal').addEventListener('click',()=>{
+  if(!game.story)return;
+  game.openJournalFromPause();
+});
 document.getElementById('btn-saves').addEventListener('click', () => {
   audio.uiClick();
   game.openSaves();
@@ -133,6 +144,11 @@ invertBtn.addEventListener('click', () => {
   refreshInvert();
 });
 refreshInvert();
+
+const vol=document.getElementById('volume-slider');vol.value=String(Math.round(audio.volume*100));vol.addEventListener('input',()=>audio.setVolume(Number(vol.value)/100));
+const motion=document.getElementById('btn-motion');const refreshMotion=()=>motion.textContent='Camera shake: '+(engine.reducedMotion?'off':'on');
+motion.addEventListener('click',()=>{engine.reducedMotion=!engine.reducedMotion;try{localStorage.setItem('raven.reducedMotion',engine.reducedMotion?'1':'0');}catch{}refreshMotion();});refreshMotion();
+
 
 // graphics preset buttons live on the pause screen
 const qualityButtons = Array.from(document.querySelectorAll('.quality-btn'));
@@ -157,7 +173,7 @@ document.getElementById('btn-quit').addEventListener('click', () => {
 
 document.getElementById('btn-again').addEventListener('click', () => {
   audio.uiClick();
-  game.startRun();
+  if (!game.story || !game.continueStory()) game.startRun(game.story?'story':'hunt');
   requestLock();
 });
 
@@ -171,6 +187,7 @@ async function boot() {
     });
 
     ui.setLoadProgress(0.2, 'Raising the walls of Ravenshold…');
+    game.graphics = graphics;
     await game.init((p) => {
       ui.setLoadProgress(0.2 + p * 0.8, 'Raising the walls of Ravenshold…');
     });
@@ -180,6 +197,8 @@ async function boot() {
     ui.setLoadProgress(1, 'Ready');
     ui.hideLoader();
     ui.showTitle();
+    game._syncStoryHud();
+    engine.rendering=false;
     engine.start();
   } catch (err) {
     console.error(err);

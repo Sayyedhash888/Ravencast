@@ -194,6 +194,7 @@ export class PlacementBatch {
         const z = m.elements[14];
         const a = Math.atan2(z, x);
         const s = chunks === 1 ? 0
+          : group.kit==='nature' ? Math.floor(x/28)+':'+Math.floor(z/28)
           : Math.min(chunks - 1, Math.max(0, Math.floor(((a + Math.PI) / (Math.PI * 2)) * chunks)));
         if (!sectors.has(s)) sectors.set(s, []);
         sectors.get(s).push(m);

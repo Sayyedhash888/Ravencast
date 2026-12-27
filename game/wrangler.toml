@@ -1,4 +1,9 @@
-# Cloudflare Pages configuration
-name = "ravenshold"
+# Existing static-assets Worker on the gaming Cloudflare account.
+# Authenticate to the Gamer account and confirm the account before deploying.
+name = "ravenhold"
 compatibility_date = "2026-10-18"
-pages_build_output_dir = "dist"
+
+[assets]
+directory = "./dist"
+html_handling = "auto-trailing-slash"
+not_found_handling = "404-page"
