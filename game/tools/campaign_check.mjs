@@ -12,7 +12,7 @@ const check=(a,b)=>{assert.deepEqual(a,b);assertions++;};
 for(const ending of ['restore','release']){
   const progression=new Progression(false);
   const g={
-    story:new Story(),progression,missions:new MissionSystem(progression),_registered:false,
+    story:new Story(),progression,missions:new MissionSystem(progression),_registered:false,collection:{earn(){return true;}},
     player:{health:100,heal(){this.health=100;},root:{position:{}}},
     ui:{chapter(){},banner(){},setGold(){},closePanel(){}},audio:{waveClear(){}},
     dialogue:{start(lines,opts={}){this.done=opts.onComplete;}},

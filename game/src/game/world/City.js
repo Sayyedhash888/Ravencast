@@ -413,6 +413,16 @@ export async function buildCity(scene, assets, { seed = 4242, onProgress = () =>
     }
   }
 
+  // Fill the otherwise empty guild-facing quadrants with a small townscape.
+  // Keep a wide north/south pedestrian axis and retain every actual collider.
+  const lots=[[-16,-23],[16,-23],[-24,-14],[24,-14],[-18,15],[18,15],[-26,9],[26,9],[-14,-14],[14,-14]];
+  for(const [x,z] of lots){
+    if(Math.hypot(x,z)>36||Math.hypot(x-guildX,z-guildZ)<12)continue;
+    if(colliders.some(c=>Math.hypot(c.x-x,c.z-z)<(c.r??Math.max(c.hw||0,c.hd||0))+4.4))continue;
+    const house=buildHouse(batch,models,{x,z,yaw:Math.atan2(-x,-z),span:4,length:6,floors:rng()>.4?2:1,stoneBase:true,doorModule:0,windowsPerFloor:2,rng,chimney:true,vines:rng()>.5});
+    addBox(house.collider);houses.push(house);
+  }
+
   // ------------------------------------------------ market + street dressing
   const marketSpots = [];
   for (let i = 0; i < 6; i++) {

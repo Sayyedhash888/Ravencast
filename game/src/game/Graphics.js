@@ -10,7 +10,7 @@
 export const PRESETS = {
   low: {
     label: 'Low',
-    pixelRatio: 0.85,
+    pixelRatio: 1.0,
     shadows: false,
     shadowMap: 768,
     shadowRadius: 26,

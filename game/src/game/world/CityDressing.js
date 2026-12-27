@@ -6,7 +6,7 @@ import { CITY, terrainHeight } from './Regions.js';
 export class CityDressing {
   async build(world){
     this.world=world;this.root=new THREE.Group();world.scene.add(this.root);this.t=0;
-    this.flames=[];
+    this.flames=[];this.flags=[];
     const l=new THREE.TextureLoader();
     const map=await l.loadAsync('/assets/village/T_UnevenBrick_BaseColor.webp');
     const normal=await l.loadAsync('/assets/village/T_UnevenBrick_Normal.webp');
@@ -24,6 +24,25 @@ export class CityDressing {
       for(let j=0;j<10;j++){const a=j*Math.PI/5,m=mesh(merlonGeo,stone,x+Math.sin(a)*3.1,y+10.88,z+Math.cos(a)*3.1);m.rotation.y=a;}
       mesh(new THREE.ConeGeometry(2.55,3.4,12),roof,x,y+12.0,z);
       world.worldColliders.addCircle(x,z,3.65);
+    }
+    // The tall bell keep gives the guild approach a dramatic silhouette.
+    const keepX=0,keepZ=-41,ky=terrainHeight(keepX,keepZ);
+    mesh(new THREE.BoxGeometry(6,18,5),stone,keepX,ky+9,keepZ);
+    mesh(new THREE.BoxGeometry(6.8,.8,5.8),stone,keepX,ky+18.2,keepZ);
+    for(const sign of [-1,1])for(let i=-2;i<=2;i++)mesh(new THREE.BoxGeometry(.8,1,.8),stone,keepX+i*1.25,ky+19.05,keepZ+sign*2.5);
+    mesh(new THREE.ConeGeometry(3.1,5,4),roof,keepX,ky+21.5,keepZ).rotation.y=Math.PI/4;
+    const pennantMat=new THREE.MeshStandardMaterial({side:THREE.DoubleSide,vertexColors:true,roughness:1});
+    const threadMat=new THREE.MeshStandardMaterial({color:0x615447,roughness:1});
+    const flagColors=[0x70313a,0xc5af7b,0x32565d,0x743b41];
+    for(const z of [-7,-16]){
+      const y=3.65, start=-5.1,end=5.1;
+      for(const x of [start,end]){mesh(new THREE.CylinderGeometry(.078,.125,y,8),brass,x,y*.5,z);mesh(new THREE.SphereGeometry(.16,8,6),brass,x,y,z);world.worldColliders.addCircle(x,z,.16);}
+      const line=new THREE.Mesh(new THREE.CylinderGeometry(.018,.018,10.2,5),threadMat);line.rotation.z=Math.PI/2;line.position.set(0,y,z);this.root.add(line);
+      for(let j=0;j<11;j++){
+        const x=-4.6+j*.92,geo=new THREE.BufferGeometry(),base=new THREE.Color(flagColors[j%4]);
+        geo.setAttribute('position',new THREE.Float32BufferAttribute([-.32,0,0,.32,0,0,0,-.52,0],3).setUsage(THREE.DynamicDrawUsage));geo.setAttribute('color',new THREE.Float32BufferAttribute([...base.toArray(),...base.toArray(),...base.clone().multiplyScalar(.78).toArray()],3));geo.computeVertexNormals();
+        const f=new THREE.Mesh(geo,pennantMat);f.position.set(x,y-.03,z);f.castShadow=true;this.root.add(f);this.flags.push(f);
+      }
     }
     // A living central plaza: a shallow fountain, a sculpted stone raven and trees.
     let fx=-6,fz=-4;
@@ -60,6 +79,7 @@ export class CityDressing {
       const halo=new THREE.Sprite(new THREE.SpriteMaterial({map:glow,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,color:0xffb96e}));halo.position.set(x,y+1.78,z);halo.scale.set(2.2,2.2,1);this.root.add(halo);this.flames.push({flame,halo});
       world.worldColliders.addCircle(x,z,.5);
     }
+    this.lamp=new THREE.PointLight(0xffaf62,11,9,2);this.lamp.castShadow=false;this.lamp.visible=false;this.root.add(this.lamp);
     // Clear landmark sign on the actual guild facade.
     const c=document.createElement('canvas');c.width=512;c.height=128;const cc=c.getContext('2d');cc.fillStyle='#1e2424';cc.fillRect(0,0,512,128);cc.strokeStyle='#c6a773';cc.lineWidth=5;cc.strokeRect(6,6,500,116);cc.font='38px Georgia';cc.textAlign='center';cc.textBaseline='middle';cc.fillStyle='#eadab9';cc.fillText('RAVENS GUILD',256,64);
     const signTex=new THREE.CanvasTexture(c);signTex.colorSpace=THREE.SRGBColorSpace;
@@ -71,5 +91,10 @@ export class CityDressing {
     if(!this.root.visible)return;
     for(let i=0;i<this.flames.length;i++){const {flame,halo}=this.flames[i];const f=1+Math.sin(this.t*12+i*4)*.13+Math.sin(this.t*21+i)*.08;flame.scale.set(.92/f,f,.92/f);halo.scale.set(2.2*f,2.2*f,1);}
     if(this.water)this.water.material.roughness=.21+Math.sin(this.t*1.1)*.025;
+    for(let i=0;i<this.flags.length;i++){const f=this.flags[i],a=f.geometry.attributes.position.array;a[8]=Math.sin(this.t*2.7+i*.8)*.12;f.geometry.attributes.position.needsUpdate=true;f.geometry.computeVertexNormals();}
+    let nearest=null,distance=16;
+    for(const f of this.flames){const d=Math.hypot(f.flame.position.x-p.x,f.flame.position.z-p.z);if(d<distance){distance=d;nearest=f.flame.position;}}
+    if(this.lamp){this.lamp.visible=!!nearest&&this.world.detailScale>.65;if(nearest){this.lamp.position.copy(nearest);this.lamp.intensity=10+Math.sin(this.t*8)*1.1;}}
+
   }
 }

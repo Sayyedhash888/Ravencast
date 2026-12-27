@@ -117,6 +117,51 @@ export class UI {
     });
     this.el.panelClose.onclick=close;this.el.panel.classList.remove('hidden');
   }
+  openReliquary(collection,result,draw,equip,close){
+    this.el.panelTitle.textContent='The Reliquary';
+    this.el.panelSub.textContent='The guild’s vault · all rewards earned through play';
+    const box=this.el.panel.querySelector('.panel-box');box.classList.add('reliquary-panel');
+    const closeQuick=document.getElementById('reliquary-close');closeQuick.hidden=false;closeQuick.onclick=close;
+    const area=this.el.panelBody;area.textContent='';
+    const header=document.createElement('div');header.className='relic-header';
+    const currency=document.createElement('div');currency.className='relic-currency';
+    const total=document.createElement('strong');total.textContent='✦ '+collection.sigils+' relic sigils';
+    const dust=document.createElement('small');dust.textContent=collection.essence+'/3 duplicate essence · 2 sigils per chapter, 1 per guild contract';
+    currency.append(total,dust);
+    const button=document.createElement('button');button.className='primary relic-draw';button.textContent='Open reliquary · 1 sigil';button.disabled=collection.sigils<1;button.onclick=draw;
+    header.append(currency,button);area.append(header);
+    const odds=document.createElement('p');odds.className='relic-odds';odds.textContent='Common 68% · Rare 26% · Legendary 6%. Rare or better guaranteed within '+collection.guaranteed+' pull'+(collection.guaranteed===1?'':'s')+' (guarantee: 80% rare, 20% legendary). Duplicates give essence; 3 essence = 1 sigil. No purchases.';area.append(odds);
+    const art=(item)=>{
+      const el=document.createElement('div');
+      if(item.kind==='hero'){el.className='relic-portrait';el.style.backgroundPosition=(item.portrait%3)*50+'% '+Math.floor(item.portrait/3)*100+'%';}
+      else {el.className='relic-weapon';const sword=document.createElement('div');sword.className='relic-sword';sword.style.setProperty('--blade','#'+item.metal.toString(16).padStart(6,'0'));sword.style.setProperty('--guard','#'+item.guard.toString(16).padStart(6,'0'));sword.innerHTML='<i></i><b></b><em></em>';el.append(sword);}
+      return el;
+    };
+    if(result){
+      const card=document.createElement('div');card.className='relic-result '+result.item.rarity;
+      const copy=document.createElement('div');const rarity=document.createElement('small');rarity.textContent=result.item.rarity.toUpperCase()+(result.duplicate?' · DUPLICATE':' · UNLOCKED');
+      const name=document.createElement('strong');name.textContent=result.item.name;
+      const detail=document.createElement('p');detail.textContent=result.duplicate?'Essence recovered.':result.item.role;
+      copy.append(rarity,name,detail);card.append(art(result.item),copy);area.append(card);
+    }
+    for(const kind of ['hero','weapon']){
+      const heading=document.createElement('h3');heading.textContent=kind==='hero'?'Champions':'Enchanted blades';heading.className='relic-heading';area.append(heading);
+      const grid=document.createElement('div');grid.className='relic-grid';
+      for(const item of collection.items.filter(x=>x.kind===kind)){
+        const card=document.createElement('article');card.className='relic-card '+item.rarity;
+        const owned=collection.owned.has(item.id);const active=kind==='hero'?collection.heroId===item.id:collection.weaponId===item.id;
+        if(!owned)card.classList.add('locked');if(active)card.classList.add('equipped');
+        const label=document.createElement('small');label.textContent=item.rarity.toUpperCase();
+        const name=document.createElement('strong');name.textContent=item.name;
+        const detail=document.createElement('span');detail.textContent=item.role;
+        const btn=document.createElement('button');btn.className='relic-equip';btn.textContent=active?'Equipped':owned?'Equip':'Unrevealed';btn.disabled=!owned||active;btn.onclick=()=>equip(item.id);
+        card.append(art(item),label,name,detail,btn);grid.append(card);
+      }
+      area.append(grid);
+    }
+    if(collection.weaponId){const clear=document.createElement('button');clear.className='ghost';clear.textContent='Use forged blade only';clear.onclick=()=>equip(null);area.append(clear);}
+    this.el.panelClose.onclick=close;this.el.panel.classList.remove('hidden');
+  }
   openEndingChoice(choose, close){
     this.el.panelTitle.textContent='The final oath';
     this.el.panelSub.textContent='Two paths. One city.';
@@ -333,7 +378,7 @@ export class UI {
     } else {
       this.el.dialogueInput.classList.add('hidden');
       this.el.dialogueHint.innerHTML =
-        '<kbd>E</kbd> / <kbd>Space</kbd> continue <span class="sep">·</span> <kbd>Esc</kbd> skip';
+        document.body.classList.contains('touch')?'Tap to continue <span class="sep">·</span> Use button': '<kbd>E</kbd> / <kbd>Space</kbd> continue <span class="sep">·</span> <kbd>Esc</kbd> skip';
     }
   }
 
@@ -349,6 +394,8 @@ export class UI {
   // ----------------------------------------------------------------- panels
 
   closePanel() {
+    this.el.panel.querySelector('.panel-box').classList.remove('reliquary-panel');
+    document.getElementById('reliquary-close').hidden=true;
     this.el.panel.classList.add('hidden');
     this.el.map.classList.add('hidden');
   }

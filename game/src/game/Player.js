@@ -52,11 +52,17 @@ const STATS = {
 };
 
 export class Player extends Character {
-  constructor({ assets, world, cameraRig, input, effects, audio, game, progression }) {
+  constructor({ assets, world, cameraRig, input, effects, audio, game, progression, hero = null }) {
     // the outfit has no head of its own; the base character's head is grafted
     // on and the closed ranger hood is dropped so the face can show
-    const model = assets.instantiate('ranger');
-    attachHead(model, assets, { style: 'parted', hairColor: 0x4a3324 });
+    const model = assets.instantiate(hero?.outfit || 'rangerF');
+    // Tint existing outfit materials before grafting head/hair.
+    const clothTint={seris:0xb2c4e5,nyra:0xe9b384,vesper:0xa7a0cc}[hero?.id]||0xffffff;
+    model.traverse(o=>{if(!o.isMesh||!o.material)return;for(const m of (Array.isArray(o.material)?o.material:[o.material])){
+      if(/Regular/i.test(m.name||'')){if(hero?.skinTint)m.color.setHex(hero.skinTint);}
+      else if(clothTint!==0xffffff)m.color.multiply(new THREE.Color(clothTint));
+    }});
+    attachHead(model, assets, hero || { female:true,style:'long',hairColor:0x4a3324 });
     super({
       model,
       assets,
@@ -71,7 +77,8 @@ export class Player extends Character {
     this.audio = audio;
     this.game = game;
     this.progression = progression;
-    this.name = 'Ranger';
+    this.hero=hero;
+    this.name = hero?.name || 'Ranger';
 
     this.clips = {
       idle: assets.clip('UAL1', 'Idle_Loop'),
@@ -185,7 +192,7 @@ export class Player extends Character {
       { scale: attack === HEAVY ? 1.25 : 1.0, duration: attack === HEAVY ? 0.3 : 0.22 },
     );
     this.audio.swing(attack === HEAVY ? 1.25 : 1.0);
-    this._spendStamina(attack.cost);
+    this._spendStamina(attack.cost*(this.hero?.attackCost||1));
   }
 
   _startDodge() {
@@ -216,7 +223,7 @@ export class Player extends Character {
 
     this.effects.dust(this.root.position.x, this.root.position.y, this.root.position.z, 10);
     this.audio.dodge();
-    this._spendStamina(DODGE.cost);
+    this._spendStamina(DODGE.cost*(this.hero?.dodgeCost||1));
   }
 
   _spendStamina(amount) {
@@ -240,7 +247,7 @@ export class Player extends Character {
     }
     let dealt = amount;
     if (guarding) {
-      dealt = amount * (1-this.progression.guardMitigation);
+      dealt = amount * (1-Math.min(.85,this.progression.guardMitigation+(this.hero?.guardBonus||0)));
       this.stamina -= this.progression.guardStaminaCost;
       this.audio.block();
       const yaw = this.root.rotation.y;

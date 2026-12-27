@@ -200,3 +200,22 @@ rendered gameplay frame.
 before deploying. `wrangler.toml` references the existing Worker name and
 preserves its compatibility date; no database, account key, or secret is
 required in the repository.
+
+### Reliquary collection
+
+The guild grants four starting **relic sigils**. Complete a story chapter for
+two sigils (once per chapter on this browser), or a guild contract for one.
+Open the Reliquary on the title or pause screen. One sigil opens one random
+reward: 68% common, 26% rare and 6% legendary; the fifth consecutive
+non-rare attempt guarantees rare or legendary (80% / 20% at that guarantee).
+Duplicates grant essence; every three essence becomes another sigil.
+The roster consists of six playable champions, five female and one male.
+Champions have distinct outfit/hair/cloak variants and small disclosed gameplay
+traits. Enchanted blades change the actual equipped sword's appearance and add
+a modest damage bonus without replacing normal tier progression.
+All progress is local to the browser. There are no purchases, ads, real-money
+prizes, external accounts, or paid currencies. Character cards are original
+illustrations, not representative in-game renders.
+
+`node tools/campaign_check.mjs` and `node tools/reliquary_check.mjs` verify
+campaign and collection state without launching a browser.

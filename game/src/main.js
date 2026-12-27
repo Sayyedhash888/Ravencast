@@ -69,6 +69,7 @@ canvas.addEventListener('click', () => {
 });
 
 document.addEventListener('pointerlockchange', () => {
+  if(document.pointerLockElement===canvas && (game.state!=='playing'||game.blocked)){document.exitPointerLock?.();return;}
   // Esc is swallowed by the browser while locked, so treat an unexpected
   // unlock during play as a pause request — but not while a panel or dialogue
   // is deliberately holding the pointer.
@@ -82,6 +83,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Escape') {
     if (game.cutscene?.active) { game.cutscene.skip(); return; }
     if (game.dialogue.active) { game.dialogue.skip(); return; }
+    if(game.reliquaryOpen){game.closeReliquary();return;}
     if (game.ui.panelOpen) {
       if (game.state === 'paused') game.closeSavePanel();
       else game.closePanels();
@@ -123,6 +125,9 @@ document.getElementById('btn-resume').addEventListener('click', () => {
   game.resume();
 });
 
+for(const id of ['btn-reliquary-title','btn-reliquary-pause']){
+ document.getElementById(id).addEventListener('click',()=>{audio.init();audio.uiClick();game.openReliquary();});
+}
 document.getElementById('btn-journal').addEventListener('click',()=>{
   if(!game.story)return;
   game.openJournalFromPause();

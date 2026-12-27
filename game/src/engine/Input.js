@@ -108,7 +108,7 @@ export class Input {
   }
 
   releaseLock() {
-    if (this.locked) document.exitPointerLock?.();
+    if (document.pointerLockElement===this.canvas) document.exitPointerLock?.();
   }
 
   isDown(code) { return this.enabled && this.keys.has(code); }

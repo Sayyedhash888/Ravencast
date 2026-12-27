@@ -15,6 +15,7 @@ import { Cutscene, introCutscene } from './Cutscene.js';
 import { Story, CHAPTERS, readCheckpoint, writeCheckpoint, clearCheckpoint } from './Story.js';
 import { StoryLandmarks } from './world/StoryLandmarks.js';
 import { ContactShadows } from './world/ContactShadows.js';
+import { Reliquary } from './Reliquary.js';
 
 /**
  * Orchestrates everything: the world, the player, the guild loop, missions and
@@ -80,6 +81,8 @@ export class Game {
 
     this._tmp = new THREE.Vector3();
     this.story = null;
+    this.collection=new Reliquary();
+    this.reliquaryOpen=false;
     this.lockedEnemy = null;
   }
 
@@ -105,6 +108,7 @@ export class Game {
       audio: this.audio,
       game: this,
       progression: this.progression,
+      hero:this.collection.hero,
     });
     this.scene.add(this.player.root);
 
@@ -404,7 +408,7 @@ export class Game {
 
     this.player.progression = this.progression;
     this.player.reset();
-    this.player.name=this.story?'Rowan':'Ranger';
+    this.player.name=this.story?this.collection.hero.name:'Ranger';
     this.applyEquipment();
 
     this.world.exitGuild();
@@ -437,7 +441,8 @@ export class Game {
 
   /** Rebuild the sword and shield to match the current equipment. */
   applyEquipment() {
-    this.player.setWeapon(this.progression.weaponDef);
+    const base=this.progression.weaponDef,skin=this.collection.weapon;
+    this.player.setWeapon(skin?{...base,metal:skin.metal,guardColor:skin.guard,emissive:skin.emissive,length:base.length*skin.length,width:base.width*skin.width}:base);
     const shield = this.progression.shieldDef;
     if (shield.id === 'none') {
       this.player.setShield(null, null);
@@ -449,7 +454,7 @@ export class Game {
       };
       this.player.setShield(this.shieldModel, tiers[shield.id] || {});
     }
-    this.ui.setEquipment(this.progression.weaponDef.name, shield.name);
+    this.ui.setEquipment(skin?skin.name+' · '+base.name:this.progression.weaponDef.name, shield.name);
   }
 
   _pauseStats() {
@@ -721,7 +726,7 @@ export class Game {
     const beats=introCutscene(CITY.name, guildPos);
     if(this.story){
       beats[1].lines=[{speaker:'Chronicler',text:'For a hundred years the bell of Ravenshold has kept the wilds at bay. Last night, it fell silent.'}];
-      beats[3].lines=[{speaker:'Chronicler',text:'You are Rowan, a ranger returned from the border. Three watchfires have failed. Your city has one last chance.'},{speaker:'Chronicler',text:'Find Maren in the guild hall. The oath is yours to carry.'}];
+      beats[3].lines=[{speaker:'Chronicler',text:'You are a ranger returned from the border. Three watchfires have failed. Your city has one last chance.'},{speaker:'Chronicler',text:'Find Maren in the guild hall. The oath is yours to carry.'}];
       for(const b of beats) if(b.type==='camera') b.duration*=0.67;
     }
     this.cutscene.play(beats);
@@ -979,6 +984,7 @@ export class Game {
   _turnInMission() {
     const mission = this.missions.turnIn();
     if (!mission) return;
+    this.collection.earn(1);
     this.ui.setGold(this.progression.gold);
     this.ui.setLevel(this.progression.level);
     this.effects.screenFlash(0.18);
@@ -990,7 +996,7 @@ export class Game {
       { speaker: 'Maren', text: 'Bors will have your pick of the rack. Spend it before you lose it.' },
     ], {
       onComplete: () => {
-        this.ui.banner('Contract complete', `+${mission.gold} gold`);
+        this.ui.banner('Contract complete', `+${mission.gold} gold · +1 sigil`);
         this._refreshObjective();
         this.openBoard();
       },
@@ -1108,7 +1114,7 @@ export class Game {
     const reach = attack.range;
     const halfArc = attack.arc * 0.5;
     const heavy = attack.key === 'heavy';
-    const baseDamage = this.progression.attackDamage * attack.damageScale;
+    const baseDamage = (this.progression.attackDamage+(this.collection.weapon?.bonus||0)+(heavy?(player.hero?.heavyBonus||0):0)) * attack.damageScale;
 
     // collect first, then resolve nearest-first with cleave falloff so a wide
     // swing hurts the pack without deleting every mob in the same frame
@@ -1137,7 +1143,7 @@ export class Game {
       hitSet.add(e);
 
       const spread = FALLOFF[Math.min(n, FALLOFF.length - 1)];
-      const crit = Math.random() < 0.16;
+      const crit = Math.random() < (player.hero?.crit||0.16);
       const damage = Math.max(1, Math.round(
         baseDamage * spread * (crit ? 1.9 : 1) * (0.92 + Math.random() * 0.16),
       ));
@@ -1583,13 +1589,15 @@ export class Game {
     }});
     document.body.classList.add('cinematic');
     this.cutscene.play([{type:'camera',from:origin,to:[a.x+4.8,y+2.8,a.z+4.4],look:[a.x,y+1.5,a.z],lookTo:[a.x,y+2,a.z],duration:2.35},
-      {type:'dialogue',lines:[{speaker:'Rowan',text:st.current.discovery}]}]);
+      {type:'dialogue',lines:[{speaker:this.player.name,text:st.current.discovery}]}]);
   }
   _storyTurnIn(){
     const st=this.story,c=st.current;
     if(st.phase!=='return')return;
     const mission=this.missions.turnIn();
     if(!mission)return;
+    const awarded=this.collection.earn(2,'chapter-'+st.chapter);
+    if(awarded)this.ui.banner('Relic sigils earned','+2 · open the Reliquary from Pause');
     this.player.heal(this.progression.maxHealth);
     if(st.chapter===0){this.progression.weapon='iron';this.progression.shield='buckler';}
     if(st.chapter===1){this.progression.weapon='steel';this.progression.shield='kite';this.progression.upgrades.health=Math.max(2,this.progression.upgrades.health);this.player.health=this.progression.maxHealth;}
@@ -1599,6 +1607,37 @@ export class Game {
     this.missions.offers=[];this._checkpoint();this._storyObjective();
     this.dialogue.start(c.aftermath.map(text=>({speaker:'Maren',text})),{onComplete:()=>{if(st.phase==='choice')this._storyChoice();else this._storyBriefing();}});
   }
+  openReliquary(){
+    if(this.state!=='paused'&&this.state!=='title')return;
+    this.reliquaryOpen=true;this.blocked=true;this.input.releaseLock();
+    this.ui.el.screenTitle.classList.add('hidden');this.ui.hidePause();
+    this._reliquaryRender();
+  }
+  _reliquaryRender(result=null){
+    this.ui.openReliquary(this.collection,result,()=>{
+      const pull=this.collection.draw();if(pull){this.audio.waveClear();this._reliquaryRender(pull);}
+    },id=>{
+      if(!this.collection.equip(id))return;
+      if(this.player.hero?.id!==this.collection.heroId)this._switchHero();
+      else this.applyEquipment();
+      this.audio.uiClick();this._reliquaryRender(result);
+    },()=>this.closeReliquary());
+  }
+  closeReliquary(){
+    this.reliquaryOpen=false;this.ui.closePanel();this.blocked=false;
+    if(this.state==='title')this.ui.showTitle();
+    else if(this.state==='paused')this._showPauseScreen();
+  }
+  _switchHero(){
+    const old=this.player,p=old.root.position.clone(),yaw=old.root.rotation.y;
+    this.player=new Player({assets:this.assets,world:this.world,cameraRig:this.cameraRig,input:this.input,effects:this.effects,audio:this.audio,game:this,progression:this.progression,hero:this.collection.hero});
+    this.scene.remove(old.root);old.dispose();
+    this.player.name=this.story?this.collection.hero.name:old.name;
+    this.player.root.position.copy(p);this.player.root.rotation.y=yaw;
+    this.player.health=Math.min(this.player.maxHealth,old.health);this.player.stamina=Math.min(this.player.maxStamina,old.stamina);
+    this.scene.add(this.player.root);this.applyEquipment();this.cameraRig.snapTo(p);
+  }
+
   openJournalFromPause(){
     if(this.state!=='paused'||!this.story)return;
     this.ui.hidePause();this.ui.openJournal(CHAPTERS,this.story,()=>{this.ui.closePanel();this._showPauseScreen();});
@@ -1617,7 +1656,7 @@ export class Game {
     this.ui.closePanel();this.story.ending=choice;this.story.phase='completed';
     this.missions.refresh();this.blocked=true;this._checkpoint();
     this.ui.chapter('FIN',choice==='restore'?'The Bell Rings Again':'A New Dawn','Ravenshold saved');
-    this.dialogue.start([{speaker:'Maren',text:choice==='restore'?'The seal holds, and the watchfires answer. Your oath will be remembered.':'The old oath is broken. For the first time in a century, we will guard our own walls.'},{speaker:'Chronicler',text:'Rowan returned as a ranger. Rowan leaves as the Keeper of Ravenshold.'}],{onComplete:()=>{this.blocked=false;this._refreshObjective();this.ui.banner('Campaign complete','Guild contracts unlocked');}});
+    this.dialogue.start([{speaker:'Maren',text:choice==='restore'?'The seal holds, and the watchfires answer. Your oath will be remembered.':'The old oath is broken. For the first time in a century, we will guard our own walls.'},{speaker:'Chronicler',text:'A ranger returned from the border. The Keeper of Ravenshold now stands where they once stood.'}],{onComplete:()=>{this.blocked=false;this._refreshObjective();this.ui.banner('Campaign complete','Guild contracts unlocked');}});
     this._refreshObjective();
   }
   _toggleTargetLock(){

@@ -25,9 +25,10 @@ export function createSword(def = null) {
 
   const bladeMat = new THREE.MeshStandardMaterial({
     color: metal, metalness: 0.78, roughness: 0.3,
+    emissive:def?.emissive||0x000000,emissiveIntensity:def?.emissive ? .45 : 0,
   });
   const guardMat = new THREE.MeshStandardMaterial({
-    color: 0x9a7539, metalness: 0.62, roughness: 0.45,
+    color: def?.guardColor||0x9a7539, metalness: 0.62, roughness: 0.45,
   });
 
   const sword = new THREE.Group();

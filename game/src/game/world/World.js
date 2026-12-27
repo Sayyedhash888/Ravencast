@@ -55,6 +55,7 @@ export class World {
     this._skyTint = new THREE.Color(0xffffff);
     this._targetTint = new THREE.Color(0xffffff);
     this._targetDensity = 0.0062;
+    this._sunTint=new THREE.Color(0xffd4a0);this._hemiTint=new THREE.Color(0xb6cde7);
   }
 
   // ------------------------------------------------------------------ build
@@ -98,7 +99,7 @@ export class World {
 
     if (this.renderer) {
       scene.environment = buildEnvironment(this.renderer, this.sky);
-      scene.environmentIntensity = 0.75;
+      scene.environmentIntensity = 0.52;
     }
 
     // --- lighting
@@ -111,6 +112,7 @@ export class World {
     cam.near = 1; cam.far = 220;
     this.sun.shadow.bias = -0.0006;
     this.sun.shadow.normalBias = 0.035;
+    this.sun.shadow.radius=2.4;
     scene.add(this.sun);
     scene.add(this.sun.target);
 
@@ -337,6 +339,7 @@ export class World {
       this._targetFog.setHex(0x2a2118);
       this._targetTint.setHex(0xffffff);
       this._targetDensity = 0.012;
+      this._sunTint.setHex(0xffcb9b);this._hemiTint.setHex(0x8795b0);
     } else {
       const weights = biomeWeights(playerPos.x, playerPos.z);
       const inCity = Math.hypot(playerPos.x, playerPos.z) < CITY.wallRadius;
@@ -346,6 +349,8 @@ export class World {
       const look = SKY_TINTS[key] || SKY_TINTS.grassland;
       this._targetFog.setHex(look.fog);
       this._targetTint.setHex(look.tint);
+      this._sunTint.setHex(key==="forest"?0xffdcaa:key==="blight"?0xffab74:key==="desert"?0xffe2b2:0xffd4a0);
+      this._hemiTint.setHex(key==="blight"?0xb2afcf:key==="desert"?0xa5c3e3:0xb6cde7);
       this._targetDensity = look.density * (this.detailScale<.65 ? 1.65 : this.detailScale<.9 ? 1.22 : 1);
     }
 
@@ -353,6 +358,7 @@ export class World {
     this.scene.fog.color.lerp(this._targetFog, k);
     this.scene.fog.density += (this._targetDensity - this.scene.fog.density) * k;
     this.sky.material.color.lerp(this._targetTint, k);
+    this.sun.color.lerp(this._sunTint,k);this.hemi.color.lerp(this._hemiTint,k);
   }
 
   /** Region the player is currently in, or null. */
