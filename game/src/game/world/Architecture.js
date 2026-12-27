@@ -8,11 +8,11 @@ function makeTexture(kind){
   const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');
   let a=17379;const r=()=>((a=(a*1664525+1013904223)>>>0)/4294967296);
   if(kind==='stone'){
-    x.fillStyle='#655d50';x.fillRect(0,0,256,256);
+    x.fillStyle='#827a6b';x.fillRect(0,0,256,256);
     for(let row=0;row<9;row++)for(let col=-1;col<7;col++){
       const px=col*44+(row%2)*22,py=row*29;
-      const shade=98+Math.floor(r()*46);x.fillStyle=`rgb(${shade+9},${shade+4},${shade-6})`;
-      x.beginPath();x.roundRect(px+2,py+2,40,25,4);x.fill();x.strokeStyle='#a99c7a66';x.stroke();
+      const shade=142+Math.floor(r()*37);x.fillStyle=`rgb(${shade+9},${shade+4},${shade-6})`;
+      x.beginPath();x.roundRect(px+2,py+2,40,25,4);x.fill();x.strokeStyle='#b8ab8c66';x.stroke();
       x.fillStyle='#26251e28';x.fillRect(px+4,py+24,36,2);
     }
   }else if(kind==='roof'){
@@ -38,7 +38,7 @@ function materials(mobile){
   const m={stone:mat(0xe3d8c2,makeTexture('stone')),plaster:mat(0xe0cfab,makeTexture('plaster')),
     timber:mat(0xba9880,makeTexture('wood')),roof:mat(0xd3a18b,makeTexture('roof')),
     door:mat(0x8a6750,makeTexture('wood')),trim:mat(0x8a8876),
-    glass:new THREE.MeshBasicMaterial({color:0x263e42}),glint:new THREE.MeshBasicMaterial({color:0x96764b})};
+    glass:new THREE.MeshBasicMaterial({color:0x29302d}),glint:new THREE.MeshBasicMaterial({color:0x886d48})};
   caches.set(key,m);return m;
 }
 

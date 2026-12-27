@@ -459,6 +459,10 @@ export async function buildCity(scene, assets, { seed = 4242, onProgress = () =>
     const y = terrainHeight(x, z);
     const pick = rng();
     const yaw = rng() * 3;
+    // Keep the playable guild approach open. Props can decorate the flanks,
+    // but neither a wagon nor its collider may sit in the entrance lane.
+    const [doorX,doorZ]=guild.doorWorld;
+    if(Math.hypot(x-doorX,z-doorZ)<7.8||(Math.abs(x-doorX)<3.2&&z>doorZ&&z<-11))continue;
     if (pick < 0.3) {
       place('village', 'Prop_Crate', x, y, z, yaw);
       addBox({ x, z, hw: 0.6, hd: 0.6, yaw });
