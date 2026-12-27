@@ -141,7 +141,7 @@ export class Enemy extends Character {
       for (const m of (Array.isArray(o.material) ? o.material : [o.material])) {
         if (!this.materials.includes(m)) {
           this.materials.push(m);
-          m.userData.baseEmissive = m.emissive ? m.emissive.clone() : new THREE.Color(0, 0, 0);
+          m.userData.baseColor = m.color?.clone();
           m.userData.baseEmissiveIntensity = m.emissiveIntensity ?? 1;
         }
       }
@@ -156,6 +156,10 @@ export class Enemy extends Character {
     this.warning=new THREE.Mesh(new THREE.RingGeometry(.91,1,48),new THREE.MeshBasicMaterial({color:def.boss?0xf15c32:0xf0b86a,transparent:true,opacity:.5,side:THREE.DoubleSide,depthWrite:false}));
     this.warning.rotation.x=-Math.PI/2;this.warning.visible=false;this.warning.renderOrder=4;
     game.scene.add(this.warning);
+    // A small, depth-tested threat marker makes packs readable among dark
+    // foliage. Only nearby active enemies get one extra six-triangle draw.
+    if(!def.boss){this.threat=makeThreatMarker();this.threat.position.y=this.height+.12;this.threat.visible=false;this.root.add(this.threat);}
+
     if(def.boss){
       const crown=new THREE.Group();
       const gold=new THREE.MeshStandardMaterial({color:0x8b6c3f,metalness:.8,roughness:.45});
@@ -185,6 +189,7 @@ export class Enemy extends Character {
     this.attackTempo = 1;
     this.strikeCount=0;this.slam=false;
     this.health = this.maxHealth;
+    if(this.threat)updateThreatHealth(this.threat,1);
     this.state = STATE.SPAWN;
     this.stateTime = 0;
     this.cooldown = 0.35 + Math.random() * 0.5;
@@ -199,7 +204,7 @@ export class Enemy extends Character {
     this.root.rotation.y = Math.atan2(-x, -z); // face the middle of the glade
     this.root.visible = true;
     this.setOpacity(1);
-    this.setEmissive(0);
+    this._tintAmount=0;this._windupTint=0;this.setCombatTint();
 
     const clip = this.assets.clip(...d.clip.idle);
     this.play('idle', { clip, fade: 0.2, restart: true, speed: 1 });
@@ -210,6 +215,7 @@ export class Enemy extends Character {
     this.active = false;
     this.root.visible = false;
     if(this.warning) this.warning.visible=false;
+    if(this.threat)this.threat.visible=false;
   }
 
   setOpacity(v) {
@@ -220,16 +226,20 @@ export class Enemy extends Character {
     }
   }
 
-  setEmissive(amount) {
-    for (const m of this.materials) {
-      if (!m.emissive) continue;
-      const base = m.userData.baseEmissive;
-      m.emissive.setRGB(
-        base.r + (1.0 - base.r) * amount,
-        base.g + (0.72 - base.g) * amount,
-        base.b + (0.35 - base.b) * amount,
-      );
-      m.emissiveIntensity = m.userData.baseEmissiveIntensity + amount * 2.2;
+  /** Bounded hit/windup tint. Keep texture detail in every state; only
+   * the already-masked luminous regions receive an emission accent. */
+  setCombatTint(hit=0,windup=0) {
+    hit=THREE.MathUtils.clamp(hit,0,1);windup=THREE.MathUtils.clamp(windup,0,1);
+    for(const m of this.materials){
+      const color=m.userData.baseColor;
+      if(color&&m.color){
+        m.color.copy(color);
+        // Warm, readable brief hurt accent, without a full white silhouette.
+        m.color.r=color.r+(1-color.r)*(.24*hit+.07*windup);
+        m.color.g=color.g*(1-.24*hit-.06*windup);
+        m.color.b=color.b*(1-.24*hit-.09*windup);
+      }
+      if(m.emissiveMap)m.emissiveIntensity=m.userData.baseEmissiveIntensity*(1+.20*hit+.16*windup);
     }
   }
 
@@ -239,8 +249,9 @@ export class Enemy extends Character {
     if (!this.active || this.state === STATE.DEAD || this.state === STATE.SPAWN) return false;
 
     this.health -= amount;
+    if(this.threat)updateThreatHealth(this.threat,this.healthFraction);
     this.flash = 1;
-    this.setEmissive(0.9);
+    this._tintAmount=1;this.setCombatTint(1);
 
     const dx = this.root.position.x - sourceX;
     const dz = this.root.position.z - sourceZ;
@@ -281,6 +292,7 @@ export class Enemy extends Character {
   _die(sourceX, sourceZ) {
     this.state = STATE.DEAD;
     this.warning.visible=false;
+    if(this.threat)this.threat.visible=false;
     this.stateTime = 0;
     this.deathTimer = 0;
     this.velocity.set(0, 0, 0);
@@ -313,9 +325,11 @@ export class Enemy extends Character {
     if(this.core)this.core.rotation.y+=dt*(this.enraged?2.8:1);
     // hit flash: ramp back down, and make sure we land exactly on the base
     // emissive once it expires
-    const wasFlashing = this.flash > 0;
     this.flash = Math.max(0, this.flash - dt * 7);
-    if (wasFlashing || this.flash > 0) this.setEmissive(this.flash * 0.9);
+    const windup=this.state===STATE.WINDUP?.35+.28*Math.sin(this.stateTime*11):0;
+    if(this._tintAmount!==this.flash||this._windupTint!==windup){
+      this.setCombatTint(this.flash,windup);this._tintAmount=this.flash;this._windupTint=windup;
+    }
 
     if (this.state === STATE.DEAD) {
       this.deathTimer += dt;
@@ -363,7 +377,6 @@ export class Enemy extends Character {
         break;
 
       case STATE.WINDUP:
-        this.setEmissive(Math.min(0.85, 0.35 + Math.sin(this.stateTime * 26) * 0.35));
         this._steer(dt, 0.15);
         if (this.stateTime >= this.def.windup / this.attackTempo) {
           this.state = STATE.STRIKE;
@@ -407,6 +420,11 @@ export class Enemy extends Character {
 
     // face the player while engaged
     if (dist > 0.01 && this.state !== STATE.STRIKE && !(this.state === STATE.WINDUP && this.stateTime > this.def.windup * 0.45 / this.attackTempo)) this.turnToward(dx, dz, this.def.turnSpeed * dt);
+
+    if(this.threat){
+      this.threat.visible=dist<13&&this.root.visible;
+      if(this.threat.visible)this.threat.quaternion.copy(this.root.quaternion).invert().multiply(this.game.engine.camera.quaternion);
+    }
 
     this.warning.visible=this.state===STATE.WINDUP && dist<18 && this.root.visible;
     if(this.warning.visible){const r=this.slam?this.attackRange+2.1:this.attackRange+.25;this.warning.scale.set(r,r,1);this.warning.position.set(this.root.position.x,this.world.groundAt(this.root.position.x,this.root.position.z)+.11,this.root.position.z);this.warning.material.opacity=.24+.65*Math.min(1,this.stateTime/(this.def.windup/this.attackTempo));}
@@ -520,7 +538,7 @@ export class Enemy extends Character {
     p.y = this.world.groundAt(p.x, p.z);
   }
 
-  dispose(){ this.warning.geometry.dispose();this.warning.material.dispose();this.game.scene.remove(this.warning);super.dispose(); }
+  dispose(){if(this.threat){this.threat.geometry.dispose();this.threat.material.dispose();} this.warning.geometry.dispose();this.warning.material.dispose();this.game.scene.remove(this.warning);super.dispose(); }
 
   _animate(dt, dist) {
     const d = this.def;
@@ -538,4 +556,23 @@ export class Enemy extends Character {
       this.play('idle', { clip, fade: 0.3 });
     }
   }
+}
+
+
+// Threat marker, one vertex-coloured opaque surface. Background and inset
+// red health strip share one geometry and one draw. No always-on HUD clutter.
+function makeThreatMarker(){
+  const p=[
+    -.29,.042,0, .29,.042,0, .29,-.042,0, -.29,-.042,0,
+    -.26,.018,.003, .26,.018,.003, .26,-.018,.003, -.26,-.018,.003,
+    0,-.072,.001, -.048,-.042,.001, .048,-.042,.001
+  ],c=[],colors=[0x392724,0xddb986,0xcd6851];
+  for(let i=0;i<11;i++){const v=new THREE.Color(colors[i>=8?1:i>=4?2:0]);c.push(v.r,v.g,v.b);}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3).setUsage(THREE.DynamicDrawUsage));g.setAttribute('color',new THREE.Float32BufferAttribute(c,3));g.setIndex([0,1,2,0,2,3,4,5,6,4,6,7,8,9,10]);
+  g.computeBoundingSphere();
+  const m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,toneMapped:false,depthTest:true}));m.name='threat-indicator';return m;
+}
+function updateThreatHealth(marker,value){
+  const p=marker.geometry.attributes.position,x=-.26+.52*THREE.MathUtils.clamp(value,0,1);
+  p.setX(5,x);p.setX(6,x);p.needsUpdate=true;
 }

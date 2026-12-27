@@ -1186,3 +1186,13 @@ body.touch .stick-knob{background:radial-gradient(circle at 37% 31%,#a5aa987a,#5
 #rotate-device.hidden{display:none}
 .rotate-panel{max-width:320px}.rotate-panel h2{font:32px var(--serif);margin:16px 0}.rotate-panel p{font:15px/1.5 system-ui,sans-serif;color:#c4bfae;margin-bottom:22px}
 .rotate-icon{display:inline-grid;place-items:center;width:76px;height:46px;border:2px solid #d0b177;border-radius:6px;font:32px system-ui,sans-serif;color:#d0b177}
+
+/* Main-menu cheat entrance stays within the existing editorial title panel. */
+.title-cheat-link{display:inline-flex;align-items:center;gap:8px;margin-top:8px;padding:9px 12px;background:#142027a6;border:1px solid #d6b47960;border-radius:2px;color:#e1c99b;letter-spacing:.04em;font:600 12px system-ui,sans-serif;cursor:pointer}
+.title-cheat-link:hover,.title-cheat-link:focus-visible{border-color:#ebce96;background:#263436}
+.title-cheat-panel{text-align:left;width:min(490px,94vw)}
+.title-cheat-panel h2{margin:8px 0 12px}
+.title-cheat-panel .cheat-form{border-top:none;padding-top:6px}
+.cheat-collection-summary{font:600 13px/1.4 system-ui,sans-serif;color:#e2c790;background:#0c1519;padding:12px;border:1px solid #c6ad7540;margin:8px 0 14px}
+#title-cheat-status{color:#cfdfab;min-height:1em}#title-cheat-status.invalid{color:#ffb6a8}
+@media(max-height:500px) and (orientation:landscape){.title-cheat-link{margin-top:5px;padding:6px 10px}.title-cheat-panel{padding:16px 22px;max-height:90vh}}

@@ -45,6 +45,17 @@ export class Reliquary{
     if(id&&this.awarded.has(id))return false;
     if(id)this.awarded.add(id);this.sigils+=Math.max(0,Math.floor(amount));this.save();return true;
   }
+  /** Collection-only cheats; unlocking preserves earned ranks and equipment. */
+  redeemCheat(raw){
+    const code=String(raw??'').trim().toLowerCase();
+    if(code==='char'){this.earn(1000);return code;}
+    if(code!=='actor'&&code!=='bonk')return null;
+    const pool=code==='actor'?HEROES:RELIC_WEAPONS;
+    for(const item of pool){
+      if(!this.owned.has(item.id)){this.owned.add(item.id);this.ranks[item.id]=1;}
+    }
+    this.save();return code;
+  }
   draw(){
     if(this.sigils<1)return null;this.sigils--;
     const roll=this.rng();

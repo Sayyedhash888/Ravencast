@@ -87,7 +87,8 @@ document.addEventListener('pointerlockchange', () => {
 });
 
 window.addEventListener('keydown', (e) => {
-  // never steal keys while the player is typing their name
+  if (e.code === 'Escape' && !document.getElementById('screen-cheats-title').classList.contains('hidden')) { closeTitleCheats(); return; }
+  // never steal keys while the player is typing their name or a code
   if (e.target instanceof HTMLInputElement) return;
   if (e.code === 'KeyM' && e.ctrlKey) return;
   if (e.code === 'Escape') {
@@ -189,24 +190,51 @@ for (const btn of qualityButtons) {
 }
 refreshQuality();
 
-const cheatForm = document.getElementById('cheat-form');
-const cheatInput = document.getElementById('cheat-code');
-const cheatStatus = document.getElementById('cheat-status');
 const cheatMessages = {
-  money: '+10,000 gold',
-  blood: 'Infinite health enabled',
-  bolt: 'Infinite stamina enabled',
-  tyson: '+50 attack damage enabled',
-  hash: '+10,000 gold · Infinite health & stamina · +50 damage',
+  money: '+10,000 gold', blood: 'Infinite health enabled', bolt: 'Infinite stamina enabled',
+  tyson: '+50 attack damage enabled', hash: '+10,000 gold · Infinite health & stamina · +50 damage',
+  char: '+1,000 sigils', actor: 'All nine characters unlocked', bonk: 'All five Reliquary weapons unlocked',
 };
-cheatForm.addEventListener('submit', (event) => {
-  event.preventDefault();
-  const code = game.redeemCheat(cheatInput.value);
-  cheatStatus.textContent = code ? cheatMessages[code] : 'Unknown cheat code';
-  cheatStatus.classList.toggle('invalid', !code);
-  if (code) cheatInput.value = '';
+const collectionCodes = new Set(['char','actor','bonk']);
+const titleCheats = document.getElementById('screen-cheats-title');
+const titleCheatButton = document.getElementById('btn-cheats-title');
+const titleCheatInput = document.getElementById('title-cheat-code');
+const titleCheatStatus = document.getElementById('title-cheat-status');
+function refreshTitleCheats() {
+  const c=game.collection;
+  const ownedHeroes=c.items.filter(x=>x.kind==='hero'&&c.owned.has(x.id)).length;
+  const ownedWeapons=c.items.filter(x=>x.kind==='weapon'&&c.owned.has(x.id)).length;
+  document.getElementById('title-cheat-summary').textContent=`${c.sigils.toLocaleString()} sigils · ${ownedHeroes}/9 characters · ${ownedWeapons}/5 relic weapons`;
+}
+function closeTitleCheats() {
+  titleCheats.classList.add('hidden');
+  document.getElementById('screen-title').inert=false;
+  titleCheatButton.focus();
+}
+titleCheatButton.addEventListener('click',()=>{
+  if(game.state!=='title')return;
+  refreshTitleCheats();
+  titleCheatStatus.textContent='';
+  titleCheatInput.value='';
+  document.getElementById('screen-title').inert=true;
+  titleCheats.classList.remove('hidden');
+  titleCheatInput.focus({preventScroll:true});
 });
-document.getElementById('btn-resume').addEventListener('click', () => { cheatStatus.textContent = ''; });
+document.getElementById('btn-cheats-back').addEventListener('click',closeTitleCheats);
+function bindCheatForm(formId,inputId,statusId,fromTitle=false){
+  const form=document.getElementById(formId),input=document.getElementById(inputId),status=document.getElementById(statusId);
+  form.addEventListener('submit',event=>{
+    event.preventDefault();
+    const code=game.redeemCheat(input.value);
+    status.textContent=code ? (fromTitle&&!collectionCodes.has(code)?'Queued for next run: ':'')+cheatMessages[code] : 'Unknown cheat code';
+    status.classList.toggle('invalid',!code);
+    if(code)input.value='';
+    if(fromTitle)refreshTitleCheats();
+  });
+}
+bindCheatForm('cheat-form','cheat-code','cheat-status');
+bindCheatForm('title-cheat-form','title-cheat-code','title-cheat-status',true);
+document.getElementById('btn-resume').addEventListener('click',()=>{document.getElementById('cheat-status').textContent='';});
 
 document.getElementById('btn-quit').addEventListener('click', () => {
   audio.uiClick();

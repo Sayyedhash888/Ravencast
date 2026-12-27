@@ -7,7 +7,7 @@ import { Effects } from './Effects.js';
 import { World } from './world/World.js';
 import { CITY, REGIONS, regionById, regionAt, biomeAt } from './world/Regions.js';
 import { INTERIOR_ORIGIN } from './world/GuildInterior.js';
-import { Progression } from './Progression.js';
+import { Progression, QueuedCheats } from './Progression.js';
 import { MissionSystem } from './Missions.js';
 import { allSlots, clearSlot, readSlot, writeSlot } from './Saves.js';
 import { Dialogue } from './Dialogue.js';
@@ -82,6 +82,7 @@ export class Game {
     this._tmp = new THREE.Vector3();
     this.story = null;
     this.collection=new Reliquary();
+    this.queuedCheats=new QueuedCheats();
     this.reliquaryOpen=false;
     this.lockedEnemy = null;
   }
@@ -396,6 +397,7 @@ export class Game {
     this.progression = this.story ? new Progression(false) : new Progression().load();
     this.missions = new MissionSystem(this.progression);
     if(this.story){this.progression.gold=160;this.progression.shield='buckler';this.missions.offers=[];}
+    this.queuedCheats.apply(this.progression);
 
     this.kills = 0;
     this.combo = 0;
@@ -484,7 +486,10 @@ export class Game {
   }
 
   redeemCheat(raw) {
-    if (this.state !== 'paused') return null;
+    if (this.state !== 'paused' && this.state !== 'title') return null;
+    const collectionCode=this.collection.redeemCheat(raw);
+    if(collectionCode)return collectionCode;
+    if(this.state==='title')return this.queuedCheats.redeem(raw);
     const code = this.progression.redeemCheat(raw);
     if (!code) return null;
     if (this.progression.cheats.health) this.player.health = this.player.maxHealth;
@@ -494,7 +499,8 @@ export class Game {
       this.player.guardBroken = 0;
     }
     this.ui.setGold(this.progression.gold);
-    this.ui.setHealth(this.player.healthFraction, this.player.health, this.player.maxHealth);
+    this.ui.setHealth(this.player.healthFraction);
+    this.ui.setHealthMax(this.player.health,this.player.maxHealth);
     this.ui.setStamina(this.player.staminaFraction);
     if (this.story) this._checkpoint();
     this._showPauseScreen();
@@ -609,6 +615,7 @@ export class Game {
     this.cutscene?.skip();
 
     const progression = new Progression(!this.story).restore(data.progression);
+    const redeemedQueued=this.queuedCheats.apply(progression);
     const missions = new MissionSystem(progression).restore(data.missions || {});
     this.progression = progression;
     this.missions = missions;
@@ -698,6 +705,7 @@ export class Game {
     if (needsRegistration && !this.story) this._startRegistration();
     else if (inGuild && this.story?.phase==='briefing') this._storyBriefing();
     this._syncStoryHud();
+    if(redeemedQueued && this.story) this._checkpoint();
     this.ui.banner(message, `${region.name} · Level ${progression.level}`);
     return true;
   }

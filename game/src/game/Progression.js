@@ -205,3 +205,35 @@ export class Progression {
     this.save();
   }
 }
+
+// Title-screen run codes are redeemed into the next run or loaded branch,
+// rather than secretly mutating a different campaign save.
+const QUEUE_KEY = 'ravenshold.queuedCheats.v1';
+export class QueuedCheats {
+  constructor(){
+    let raw={};
+    try{raw=JSON.parse(localStorage.getItem(QUEUE_KEY))||{};}catch{}
+    this.money=Number.isSafeInteger(raw.money)&&raw.money>=0?raw.money:0;
+    this.health=raw.health===true;this.stamina=raw.stamina===true;this.damage=raw.damage===true;
+  }
+  save(){try{localStorage.setItem(QUEUE_KEY,JSON.stringify({money:this.money,health:this.health,stamina:this.stamina,damage:this.damage}));}catch{}}
+  redeem(raw){
+    const code=String(raw??'').trim().toLowerCase();
+    if(!['money','blood','bolt','tyson','hash'].includes(code))return null;
+    if(code==='money'||code==='hash')this.money+=10000;
+    if(code==='blood'||code==='hash')this.health=true;
+    if(code==='bolt'||code==='hash')this.stamina=true;
+    if(code==='tyson'||code==='hash')this.damage=true;
+    this.save();return code;
+  }
+  apply(progression){
+    if(!(this.money||this.health||this.stamina||this.damage))return false;
+    progression.gold+=this.money;
+    progression.cheats.health ||= this.health;
+    progression.cheats.stamina ||= this.stamina;
+    progression.cheats.damage ||= this.damage;
+    progression.save();
+    this.money=0;this.health=this.stamina=this.damage=false;this.save();
+    return true;
+  }
+}

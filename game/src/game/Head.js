@@ -8,8 +8,8 @@ import * as THREE from 'three';
  * supplied as `Universal Base Characters`, and its bodies share the outfits'
  * skeleton bone for bone (Head bone at 1.600 m on the male rig, 1.550 m on the
  * female one), so the head is cut straight out of the body at load time and
- * re-parented onto each outfit's own `Head` bone. A skull does not deform, so
- * the graft is rigid.
+ * re-parented onto each outfit's own `Head` bone. The skull is rigid, but the neck bends with the spine and head. The
+ * cut skin retains its original four skinning weights on the outfit skeleton.
  *
  * The cut is driven by skinning weights, not by height: every triangle whose
  * vertices are dominated by the `Head` or `neck_01` bone is kept, which ends
@@ -67,7 +67,9 @@ function buildHeadTemplate(gltf) {
   };
 
   return {
-    skinGeo: rigidGeometry(skin, headSpace(skin), keep),
+    skinGeo: weightedGeometry(skin,keep),
+    skinJoints: skin.skeleton.bones.map(b=>b.name),
+    rigidSkinGeo: rigidGeometry(skin, headSpace(skin), keep),
     skinMat: prepared(skin.material, true),
     eyesGeo: parts.eyes ? rigidGeometry(parts.eyes, headSpace(parts.eyes), null) : null,
     eyesMat: parts.eyes ? prepared(parts.eyes.material, false) : null,
@@ -124,7 +126,29 @@ export function attachHead(model, assets, look = {}) {
 
   const skin = template.skinMat.clone();
   if (look.skinTint) skin.color.setHex(look.skinTint);
-  grafted.push(addPart(bone, template.skinGeo, skin, 'head_skin'));
+  // Base/outfit skeletons share rest coordinates and bone names. Keep the
+  // neck weighted across its actual joints instead of forcing a ragged
+  // piece of torso to rotate rigidly with the face.
+  let reference=null;
+  model.traverse(o=>{if(!reference&&o.isSkinnedMesh)reference=o;});
+  let weighted=null;
+  if(reference){
+    const named=reference.skeleton.bones.map(b=>b.name);
+    const remap=template.skinJoints.map(name=>named.indexOf(name));
+    if(remap.every(i=>i>=0)){
+      let geo=template.skinGeo;
+      if(remap.some((n,i)=>i!==n)){
+        geo=geo.clone();const attr=geo.attributes.skinIndex;
+        for(let i=0;i<attr.count;i++)attr.setXYZW(i,remap[attr.getX(i)],remap[attr.getY(i)],remap[attr.getZ(i)],remap[attr.getW(i)]);
+      }
+      weighted=new THREE.SkinnedMesh(geo,skin);weighted.name='head_skin';
+      weighted.position.copy(reference.position);weighted.quaternion.copy(reference.quaternion);weighted.scale.copy(reference.scale);
+      weighted.bind(reference.skeleton,reference.bindMatrix);
+      weighted.frustumCulled=false;weighted.castShadow=true;weighted.receiveShadow=true;
+      reference.parent.add(weighted);
+    }
+  }
+  grafted.push(weighted||addPart(bone,template.rigidSkinGeo,skin,'head_skin'));
 
   if (template.eyesGeo) {
     grafted.push(addPart(bone, template.eyesGeo, template.eyesMat.clone(), 'head_eyes'));
@@ -141,7 +165,7 @@ export function attachHead(model, assets, look = {}) {
   const style = heads.hair && (heads.hair[look.style] || heads.hair[look.female ? 'buns' : 'parted']);
   if (style) {
     const hair = style.mat.clone();
-    hair.color.setHex(hairColor);
+    hair.color.setHex(hairColor).lerp(new THREE.Color(0x786b59),.13);
     grafted.push(addPart(bone, style.geo, hair, 'head_hair'));
   }
 
@@ -194,6 +218,35 @@ function dominantJoints(geometry) {
  * transformed into Head-bone space. Positions, normals and UVs are kept, so
  * the result still samples the source textures.
  */
+/** Compact index-preserving extraction in the source mesh's bind space. */
+function weightedGeometry(mesh,keep){
+  const src=mesh.geometry,idx=src.index,p=src.attributes.position;
+  const names=['position','normal','uv','skinIndex','skinWeight'].filter(n=>src.attributes[n]);
+  const arrays=Object.fromEntries(names.map(n=>[n,[]]));
+  const remap=new Map(),tri=[],count=idx?idx.count:p.count;
+  for(let j=0;j<count;j+=3){
+    const ids=[0,1,2].map(k=>idx?idx.getX(j+k):j+k);if(!keep(ids))continue;
+    for(const id of ids){
+      let n=remap.get(id);
+      if(n===undefined){
+        n=remap.size;remap.set(id,n);
+        for(const key of names){
+          const a=src.attributes[key];
+          for(let k=0;k<a.itemSize;k++)arrays[key].push(a.getComponent(id,k));
+        }
+      }
+      tri.push(n);
+    }
+  }
+  const geo=new THREE.BufferGeometry();
+  for(const key of names){
+    const C=key==='skinIndex'?Uint16Array:Float32Array;
+    geo.setAttribute(key,new THREE.BufferAttribute(new C(arrays[key]),src.attributes[key].itemSize));
+  }
+  geo.setIndex(tri);geo.computeBoundingSphere();
+  return geo;
+}
+
 function rigidGeometry(mesh, transform, keep) {
   const geo = mesh.geometry;
   const pos = geo.attributes.position;

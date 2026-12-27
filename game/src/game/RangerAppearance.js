@@ -8,7 +8,7 @@ export class RangerAppearance{
     this.player=player;this.root=player.root;
     this.spine=player.model.getObjectByName('spine_03')||player.model.getObjectByName('spine_02');
     this.anchor=new THREE.Vector3();this.phase=0;
-    const nx=14,ny=20,vertices=[],uv=[],colors=[],indices=[];
+    const nx=player.world.mobile?10:16,ny=player.world.mobile?15:22,vertices=[],uv=[],colors=[],indices=[];
     this.nx=nx;this.ny=ny;
     for(let y=0;y<=ny;y++)for(let x=0;x<=nx;x++){
       vertices.push(0,0,0);uv.push(x/nx,1-y/ny);
@@ -47,6 +47,7 @@ export class RangerAppearance{
     const emblem=new THREE.CanvasTexture(fabric);emblem.colorSpace=THREE.SRGBColorSpace;
     const clothOptions={vertexColors:true,map:emblem,side:THREE.DoubleSide};
     const mat=player.world.mobile?new THREE.MeshLambertMaterial(clothOptions):new THREE.MeshStandardMaterial({...clothOptions,roughness:.94});
+    this.collar=forgeCollar(player);
     this.cape=new THREE.Mesh(geo,mat);this.cape.frustumCulled=false;this.cape.castShadow=true;this.cape.receiveShadow=true;this.root.add(this.cape);
     // Layered upper-back plate, understated forged metal trim.
     this.plates=new THREE.Group();this.root.add(this.plates);
@@ -65,21 +66,62 @@ export class RangerAppearance{
     // covers custom character models without a named upper spine.
     if(this.spine){this.spine.updateWorldMatrix(true,false);this.spine.getWorldPosition(this.anchor);p.root.worldToLocal(this.anchor);}
     else this.anchor.set(0,p.height*.78,0);
-    const ay=Math.max(p.height*.58,Math.min(p.height*.89,this.anchor.y+.09));
+    const ay=Math.max(p.height*.58,Math.min(p.height*.89,this.anchor.y+.055));
     this.plates.position.set(this.anchor.x,ay+.025,this.anchor.z);
     const speed=Math.hypot(p.velocity.x,p.velocity.z),motion=Math.min(1,speed/8);
     const active=p.state!=='dodge'&&p.state!=='dead';
     this.cape.visible=active;this.plates.visible=active&&this.player.hero?.outfit==="peasantF";
     if(!active)return;
     const arr=this.cape.geometry.attributes.position.array;
-    const len=p.height*.61;
+    const len=p.height*.58;
     for(let y=0;y<=this.ny;y++)for(let x=0;x<=this.nx;x++){
       const u=x/this.nx*2-1,v=y/this.ny,i=(y*(this.nx+1)+x)*3;
-      const width=.215+.105*v;
+      const width=.227+.073*v+.018*Math.sin(Math.PI*v);
       arr[i]=this.anchor.x+u*width+Math.sin(v*4+this.phase*4)*v*.023;
-      arr[i+1]=ay-v*len+motion*v*v*.38+Math.sin(u*5+this.phase*3)*v*.016+v*v*Math.abs(u)*.045;
-      arr[i+2]=this.anchor.z-.16-v*.1-motion*v*v*.42+Math.cos(u*9+this.phase*3)*v*.035;
+      arr[i+1]=ay-v*len+motion*v*v*.38+Math.sin(u*5+this.phase*3)*v*.016+v*v*(Math.abs(u)*.035+.032*Math.exp(-u*u*24));
+      arr[i+2]=this.anchor.z-.185-v*.09-motion*v*v*.42+Math.cos(u*11+this.phase*3)*v*.033+.045*u*u;
     }
     this.cape.geometry.attributes.position.needsUpdate=true;this.cape.geometry.computeVertexNormals();
   }
+}
+
+
+/** A hand-shaped, beveled leather gorget in the neck's own articulated
+ * space. It covers the clothing/skin join without the original closed
+ * hood hiding the character's face, and costs one opaque draw. */
+function forgeCollar(p){
+  const neck=p.model.getObjectByName('neck_01'),head=p.model.getObjectByName('Head');
+  if(!neck||!head)return null;
+  p.root.updateWorldMatrix(true,true);
+  const n=p.root.worldToLocal(neck.getWorldPosition(new THREE.Vector3()));
+  const h=p.root.worldToLocal(head.getWorldPosition(new THREE.Vector3()));
+  const mid=n.clone().lerp(h,.13),female=p.hero?.female!==false,s=female?1:1.10;
+  const pos=[],colors=[],indices=[],steps=24;
+  const loops=[
+    {y:-.094,r:.127,c:0x342d28},
+    {y:-.079,r:.132,c:0x816a4f},
+    {y:-.071,r:.130,c:0xaa936c},
+    {y:-.05,r:.112,c:0x514638},
+    {y:.011,r:.085,c:0x5d5143},
+    {y:.018,r:.083,c:0xa48c62},
+    {y:.026,r:.080,c:0x77624b},
+    {y:.022,r:.075,c:0x40362e}
+  ];
+  for(let row=0;row<loops.length;row++){
+    const {y,r,c}=loops[row];
+    for(let j=0;j<=steps;j++){
+      const a=j/steps*Math.PI*2,front=Math.max(0,Math.cos(a));
+      const v=new THREE.Vector3(mid.x+Math.sin(a)*r*s,mid.y+(y-front*.024)*s,mid.z+Math.cos(a)*r*.9*s);
+      neck.worldToLocal(p.root.localToWorld(v));pos.push(v.x,v.y,v.z);
+      const color=new THREE.Color(c).multiplyScalar(.88+.12*Math.sin(a*4+row*.74));colors.push(color.r,color.g,color.b);
+      if(row<loops.length-1&&j<steps){
+        const i=row*(steps+1)+j,next=i+steps+1;
+        indices.push(i,i+1,next,i+1,next+1,next);
+      }
+    }
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.setIndex(indices);g.computeVertexNormals();
+  const mat=p.world.mobile?new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide}):new THREE.MeshStandardMaterial({vertexColors:true,roughness:.68,metalness:.2,side:THREE.DoubleSide});
+  const mesh=new THREE.Mesh(g,mat);mesh.name='forged-gorget';mesh.castShadow=true;mesh.receiveShadow=true;neck.add(mesh);return mesh;
 }

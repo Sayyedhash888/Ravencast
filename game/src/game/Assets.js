@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { buildHeadLibrary } from './Head.js';
+import { finishActorMaterials } from './ActorFinishes.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -90,6 +91,8 @@ export class Assets {
         partial.set(key, f);
         report();
       });
+      // Shared UV-preserving finishes are made once, before any actor clones.
+      finishActorMaterials(key,this.gltf[key].scene,this.mobile);
       if(this.mobile)this._liteMaterials(this.gltf[key].scene,true);
       partial.delete(key);
       completed++;
@@ -126,7 +129,9 @@ export class Assets {
       }
       if(this.heads){
         for(const h of [this.heads.male,this.heads.female]){
-          for(const k of ['skinGeo','eyesGeo','browsGeo'])if(h?.[k])h[k]=this._liteGeometry(h[k],false);
+          // The face and its weighted neck seam are deliberately not decimated.
+          // A few hundred triangles are cheaper than a broken silhouette.
+          for(const k of ['eyesGeo','browsGeo'])if(h?.[k])h[k]=this._liteGeometry(h[k],false);
         }
         for(const h of Object.values(this.heads.hair))if(h?.geo)h.geo=this._liteGeometry(h.geo,false);
       }
@@ -239,7 +244,10 @@ export class Assets {
       const convert=m=>{
         if(this.mobileMaterials.has(m))return this.mobileMaterials.get(m);
         const mat=new THREE.MeshLambertMaterial({color:m.color||0xffffff,map:this._liteTexture(m.map,resize)||null,
-          emissive:m.emissive||0x000000,emissiveIntensity:m.emissiveIntensity??1,vertexColors:!!m.vertexColors,
+          // GLB emissiveFactor is white when paired with a black-mostly eye map.
+          // Never turn it into an unmasked full-surface emission on mobile.
+          emissive:m.emissive||0x000000,emissiveMap:this._liteTexture(m.emissiveMap,resize)||null,
+          emissiveIntensity:m.emissiveIntensity??1,vertexColors:!!m.vertexColors,
           opacity:m.opacity??1,transparent:!!m.transparent&&!(m.alphaTest>0),
           alphaTest:m.alphaTest>0?Math.max(.35,m.alphaTest):0,side:m.side,depthWrite:true});
         mat.name=m.name;this.mobileMaterials.set(m,mat);return mat;

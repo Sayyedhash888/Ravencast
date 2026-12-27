@@ -167,11 +167,26 @@
       <button id="btn-hunt" class="title-action"><small>03</small><span>Guild contracts<em>Explore, hunt, and forge your own path</em></span><b>›</b></button>
       <button id="btn-reliquary-title" class="title-action"><small>04</small><span>The Reliquary<em>Collect heroes and enchanted blades</em></span><b>›</b></button>
     </div>
+    <button id="btn-cheats-title" class="title-cheat-link" type="button"><span aria-hidden="true">✦</span> Cheat codes</button>
     <p class="title-hint">WASD · MOVE &nbsp; / &nbsp; MOUSE · LOOK &nbsp; / &nbsp; ESC · PAUSE</p>
   </div>
   <div class="title-footer"><span>RAVENS HOLD <i>✦</i> CHRONICLE 01</span><span>ORIGINAL CAMPAIGN · WEB EDITION</span></div>
 </div>
 
+<div id="screen-cheats-title" class="screen hidden" role="dialog" aria-modal="true" aria-labelledby="title-cheat-heading">
+  <div class="panel-box title-cheat-panel">
+    <span class="label">Local single-player</span>
+    <h2 id="title-cheat-heading">Cheat codes</h2>
+    <p class="settings-note">Collection codes apply instantly. Combat codes apply when you start or continue a run.</p>
+    <form id="title-cheat-form" class="cheat-form">
+      <label class="label" for="title-cheat-code">Enter code</label>
+      <div class="cheat-row"><input id="title-cheat-code" type="text" placeholder="Enter code" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="32" /><button type="submit" class="ghost">Redeem</button></div>
+      <p id="title-cheat-status" class="settings-note" role="status" aria-live="polite"></p>
+    </form>
+    <div class="cheat-collection-summary" id="title-cheat-summary"></div>
+    <button id="btn-cheats-back" class="ghost" type="button">Back to main menu</button>
+  </div>
+</div>
 <div id="screen-pause" class="screen hidden">
   <div class="panel-box">
     <h2>Paused</h2>
