@@ -227,7 +227,7 @@ export class Player extends Character {
   }
 
   _spendStamina(amount) {
-    if (amount <= 0) return;
+    if (amount <= 0 || this.progression.cheats.stamina) return;
     this.stamina = Math.max(0, this.stamina - amount);
     this.staminaLock = STATS.staminaDelay;
   }
@@ -248,7 +248,7 @@ export class Player extends Character {
     let dealt = amount;
     if (guarding) {
       dealt = amount * (1-Math.min(.85,this.progression.guardMitigation+(this.hero?.guardBonus||0)));
-      this.stamina -= this.progression.guardStaminaCost;
+      this._spendStamina(this.progression.guardStaminaCost);
       this.audio.block();
       const yaw = this.root.rotation.y;
       this.effects.impact(
@@ -274,7 +274,7 @@ export class Player extends Character {
       this._enterHurt(STATS.hurtLock);
     }
 
-    this.health = Math.max(0, this.health - dealt);
+    if (!this.progression.cheats.health) this.health = Math.max(0, this.health - dealt);
     this.invulnerable = STATS.invulnAfterHit;
 
     this.effects.screenFlash(guarding ? 0.12 : 0.3);
@@ -356,6 +356,8 @@ export class Player extends Character {
       return;
     }
 
+    if (this.progression.cheats.health) this.health = this.maxHealth;
+    if (this.progression.cheats.stamina) this.stamina = this.maxStamina;
     const input = this.activeInput;
     const canControl = this.canAct && !this.isBusy;
 
@@ -367,8 +369,7 @@ export class Player extends Character {
         this.guardAge=0;
         this.play('guard', { clip: this.clips.guard, fade: 0.16 });
       }
-      this.stamina -= STATS.guardDrain * dt;
-      this.staminaLock = STATS.staminaDelay;
+      this._spendStamina(STATS.guardDrain * dt);
       if (this.stamina <= 0) {
         this.stamina = 0;
         this.guardBroken = 1.1;
@@ -477,8 +478,7 @@ export class Player extends Character {
     if (this.state === 'dodge' || this.state === 'attack' || this.state === 'heavy' || this.state === 'hurt') speed = 0;
 
     if (wantSprint) {
-      this.stamina = Math.max(0, this.stamina - 17 * dt);
-      this.staminaLock = STATS.staminaDelay;
+      this._spendStamina(17 * dt);
     }
 
     // aim the actor: during attacks/guard face the camera, otherwise face travel

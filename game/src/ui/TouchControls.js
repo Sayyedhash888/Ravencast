@@ -62,13 +62,16 @@ export class TouchControls {
     window.addEventListener('blur',()=>{this._releaseStick();this._lookPointer=null;this._mouse(0,false);this._mouse(2,false);for(const code of [...this.held])this._key(code,false);});
   }
 
-  /** Fullscreen is best-effort; never force a particular device orientation. */
+  /** Mobile browsers may require a fullscreen user gesture before locking landscape. */
   async enterFullscreen() {
     try {
       if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
         await document.documentElement.requestFullscreen();
       }
-    } catch { /* refused; the game still runs in the browser tab */ }
+    } catch { /* Some mobile browsers do not expose fullscreen. */ }
+    try {
+      await screen.orientation?.lock?.('landscape');
+    } catch { /* Portrait fallback asks the player to rotate manually. */ }
 
   }
 

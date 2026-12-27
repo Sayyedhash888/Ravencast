@@ -188,6 +188,12 @@
         <button class="ghost quality-btn" data-quality="high">High</button>
       </div>
     </div>
+    <p id="quality-note" class="settings-note"></p>
+    <form id="cheat-form" class="cheat-form">
+      <label class="label" for="cheat-code">Cheat codes</label>
+      <div class="cheat-row"><input id="cheat-code" type="text" placeholder="Enter code" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="32" /><button type="submit" class="ghost">Redeem</button></div>
+      <p id="cheat-status" class="settings-note" role="status" aria-live="polite"></p>
+    </form>
     <button id="btn-invert" class="ghost">Mouse look: normal</button>
     <div class="volume-control"><label for="volume-slider">Master volume</label><input id="volume-slider" type="range" min="0" max="100" value="75"></div>
     <button id="btn-motion" class="ghost">Camera shake: on</button>
@@ -204,6 +210,12 @@
   </div>
 </div>
 
+<div id="rotate-device" role="dialog" aria-label="Landscape mode" class="hidden">
+  <div class="rotate-panel"><span class="rotate-icon" aria-hidden="true">↻</span>
+    <h2>Turn to landscape</h2><p>Rotate your phone sideways for the full Ravenshold experience.</p>
+    <button id="btn-landscape" class="primary">Enter fullscreen</button>
+  </div>
+</div>
 <div id="loader">
   <div class="loader-inner">
     <div class="loader-title">Ravenshold</div>

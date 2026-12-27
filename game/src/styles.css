@@ -1174,3 +1174,15 @@ body.touch .touch-meta .tbtn{border-radius:8px;background:#18202182;border-color
 body.touch .tbtn:active,body.touch .tbtn.pressed{color:#fff8df;background:#876b3cbf;border-color:#fae6af}
 body.touch .stick{background:radial-gradient(circle,#18201f19 38%,#2530282e 64%,#151d1b70 100%);box-shadow:inset 0 0 0 1px #d4c39a3a}
 body.touch .stick-knob{background:radial-gradient(circle at 37% 31%,#a5aa987a,#555e516b);border-color:#c0c1aa8f}
+
+/* Settings and landscape-only mobile play */
+.settings-note{margin:5px 0 9px;color:#c4bfae;font:12px/1.4 system-ui,sans-serif;text-align:left}
+.cheat-form{margin:8px 0 15px;text-align:left;border-top:1px solid #c6ad7540;padding-top:10px}
+.cheat-row{display:flex;gap:8px}
+.cheat-row input{min-width:0;flex:1;padding:10px 12px;background:#0c1519;color:#f2e5c9;border:1px solid #bda27270;border-radius:2px;font:16px system-ui,sans-serif}
+.cheat-row button{width:auto;min-width:86px;padding:9px 13px}
+#cheat-status{color:#cfdfab;min-height:1em}#cheat-status.invalid{color:#ffb6a8}
+#rotate-device{position:fixed;inset:0;z-index:40;display:grid;place-items:center;background:#10191e;color:#f4e6d1;text-align:center;padding:24px}
+#rotate-device.hidden{display:none}
+.rotate-panel{max-width:320px}.rotate-panel h2{font:32px var(--serif);margin:16px 0}.rotate-panel p{font:15px/1.5 system-ui,sans-serif;color:#c4bfae;margin-bottom:22px}
+.rotate-icon{display:inline-grid;place-items:center;width:76px;height:46px;border:2px solid #d0b177;border-radius:6px;font:32px system-ui,sans-serif;color:#d0b177}

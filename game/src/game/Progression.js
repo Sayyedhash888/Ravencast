@@ -59,6 +59,7 @@ export class Progression {
     this.upgrades = { attack: 0, health: 0, stamina: 0 };
     this.missionsDone = 0;
     this.kills = 0;
+    this.cheats = { health: false, stamina: false, damage: false };
   }
 
   // ------------------------------------------------------------- derived
@@ -71,11 +72,23 @@ export class Progression {
 
   /** Total damage a light swing deals before per-swing variance. */
   get attackDamage() {
-    return this.weaponDef.damage + this.upgrades.attack * UPGRADE_TRACKS.attack.per;
+    return this.weaponDef.damage + this.upgrades.attack * UPGRADE_TRACKS.attack.per + (this.cheats.damage ? 50 : 0);
   }
 
   get guardMitigation() { return this.shieldDef.mitigation; }
   get guardStaminaCost() { return this.shieldDef.stamina; }
+
+  /** Local single-player cheats. Gold is repeatable; stat bonuses do not stack. */
+  redeemCheat(raw) {
+    const code = String(raw ?? '').trim().toLowerCase();
+    if (!['money','blood','bolt','tyson','hash'].includes(code)) return null;
+    if (code === 'money' || code === 'hash') this.gold += 10000;
+    if (code === 'blood' || code === 'hash') this.cheats.health = true;
+    if (code === 'bolt' || code === 'hash') this.cheats.stamina = true;
+    if (code === 'tyson' || code === 'hash') this.cheats.damage = true;
+    this.save();
+    return code;
+  }
 
   // ------------------------------------------------------------- economy
 
@@ -145,6 +158,7 @@ export class Progression {
       weapon: this.weapon, shield: this.shield,
       upgrades: { ...this.upgrades },
       missionsDone: this.missionsDone, kills: this.kills,
+      cheats: { ...this.cheats },
     };
   }
 
@@ -178,6 +192,7 @@ export class Progression {
     };
     this.missionsDone = data.missionsDone ?? 0;
     this.kills = data.kills ?? 0;
+    this.cheats = { health: data.cheats?.health === true, stamina: data.cheats?.stamina === true, damage: data.cheats?.damage === true };
     return this;
   }
 
@@ -186,6 +201,7 @@ export class Progression {
     this.weapon = 'bronze'; this.shield = 'none';
     this.upgrades = { attack: 0, health: 0, stamina: 0 };
     this.missionsDone = 0; this.kills = 0;
+    this.cheats = { health: false, stamina: false, damage: false };
     this.save();
   }
 }

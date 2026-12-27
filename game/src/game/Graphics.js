@@ -53,17 +53,26 @@ export class GraphicsSettings {
     this.preset = touchDevice ? 'low' : 'medium';
     try {
       const saved = localStorage.getItem(KEY);
-      if (PRESETS[saved]&&!touchDevice) this.preset = saved;
+      if (Object.hasOwn(PRESETS, saved)) this.preset = saved;
     } catch { /* storage may be blocked; stay on the default */ }
   }
 
   get config() {
-    if(this.mobile){const cap={low:.70,medium:.85,high:1.0}[this.preset];return {...PRESETS[this.preset],pixelRatio:cap,shadows:false,drawDistance:30,particles:.24,detail:.28,ground:.035};}
+    if (this.mobile) {
+      // Keep the mobile renderer's lightweight assets and shadow budget,
+      // but each explicit preset has its own resolution and scenery density.
+      const mobileQuality = {
+        low: { pixelRatio:.70, drawDistance:30, particles:.24, detail:.28, ground:.035 },
+        medium: { pixelRatio:.90, drawDistance:40, particles:.40, detail:.38, ground:.055 },
+        high: { pixelRatio:1.15, drawDistance:52, particles:.55, detail:.46, ground:.075 },
+      };
+      return { ...PRESETS[this.preset], ...mobileQuality[this.preset], shadows:false };
+    }
     return PRESETS[this.preset];
   }
 
   set(preset) {
-    if (!PRESETS[preset]) return this.preset;
+    if (!Object.hasOwn(PRESETS, preset)) return this.preset;
     this.preset = preset;
     try {
       localStorage.setItem(KEY, preset);

@@ -483,6 +483,24 @@ export class Game {
     this._showPauseScreen();
   }
 
+  redeemCheat(raw) {
+    if (this.state !== 'paused') return null;
+    const code = this.progression.redeemCheat(raw);
+    if (!code) return null;
+    if (this.progression.cheats.health) this.player.health = this.player.maxHealth;
+    if (this.progression.cheats.stamina) {
+      this.player.stamina = this.player.maxStamina;
+      this.player.staminaLock = 0;
+      this.player.guardBroken = 0;
+    }
+    this.ui.setGold(this.progression.gold);
+    this.ui.setHealth(this.player.healthFraction, this.player.health, this.player.maxHealth);
+    this.ui.setStamina(this.player.staminaFraction);
+    if (this.story) this._checkpoint();
+    this._showPauseScreen();
+    return code;
+  }
+
   resume() {
     if (this.state !== 'paused') return;
     this.state = 'playing';
@@ -622,8 +640,8 @@ export class Game {
     p.frozen = false;
     const hp = Number.isFinite(data.health) ? data.health : progression.maxHealth;
     const st = Number.isFinite(data.stamina) ? data.stamina : progression.maxStamina;
-    p.health = Math.min(progression.maxHealth, Math.max(1, hp));
-    p.stamina = Math.min(progression.maxStamina, Math.max(0, st));
+    p.health = progression.cheats.health ? progression.maxHealth : Math.min(progression.maxHealth, Math.max(1, hp));
+    p.stamina = progression.cheats.stamina ? progression.maxStamina : Math.min(progression.maxStamina, Math.max(0, st));
 
     const inGuild = data.area === 'guild';
     if (inGuild) {

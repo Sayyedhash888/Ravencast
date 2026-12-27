@@ -27,7 +27,18 @@ graphics.applyRenderer(engine);
 
 const game = new Game({ engine, input, audio, assets, ui });
 const touchControls = new TouchControls(input);
-if (touchDevice) touchControls.enable();
+if (touchDevice) {
+  touchControls.enable();
+  const portrait = window.matchMedia('(orientation: portrait)');
+  const overlay = document.getElementById('rotate-device');
+  const syncOrientation = () => {
+    overlay.classList.toggle('hidden', !portrait.matches);
+    if (portrait.matches && game.state === 'playing' && !game.blocked) game.pause();
+  };
+  portrait.addEventListener('change', syncOrientation);
+  document.getElementById('btn-landscape').addEventListener('click', () => touchControls.enterFullscreen());
+  syncOrientation();
+}
 
 // ---------------------------------------------------------------- main loop
 
@@ -121,6 +132,7 @@ document.getElementById('btn-continue').addEventListener('click',()=>{
 
 document.getElementById('btn-resume').addEventListener('click', () => {
   audio.uiClick();
+  if (touchDevice) touchControls.enterFullscreen();
   game.resume();
 });
 
@@ -157,7 +169,14 @@ motion.addEventListener('click',()=>{engine.reducedMotion=!engine.reducedMotion;
 // graphics preset buttons live on the pause screen
 const qualityButtons = Array.from(document.querySelectorAll('.quality-btn'));
 const refreshQuality = () => {
-  for (const b of qualityButtons) b.classList.toggle('active', b.dataset.quality === graphics.preset);
+  for (const b of qualityButtons) {
+    const active = b.dataset.quality === graphics.preset;
+    b.classList.toggle('active', active);
+    b.setAttribute('aria-pressed', String(active));
+  }
+  document.getElementById('quality-note').textContent = touchDevice
+    ? 'Saved on this device. Adaptive resolution keeps gameplay responsive; mobile uses lightweight shadows and assets.'
+    : 'Saved on this device. Resolution adjusts to maintain performance.';
 };
 for (const btn of qualityButtons) {
   btn.addEventListener('click', () => {
@@ -169,6 +188,25 @@ for (const btn of qualityButtons) {
   });
 }
 refreshQuality();
+
+const cheatForm = document.getElementById('cheat-form');
+const cheatInput = document.getElementById('cheat-code');
+const cheatStatus = document.getElementById('cheat-status');
+const cheatMessages = {
+  money: '+10,000 gold',
+  blood: 'Infinite health enabled',
+  bolt: 'Infinite stamina enabled',
+  tyson: '+50 attack damage enabled',
+  hash: '+10,000 gold · Infinite health & stamina · +50 damage',
+};
+cheatForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const code = game.redeemCheat(cheatInput.value);
+  cheatStatus.textContent = code ? cheatMessages[code] : 'Unknown cheat code';
+  cheatStatus.classList.toggle('invalid', !code);
+  if (code) cheatInput.value = '';
+});
+document.getElementById('btn-resume').addEventListener('click', () => { cheatStatus.textContent = ''; });
 
 document.getElementById('btn-quit').addEventListener('click', () => {
   audio.uiClick();
