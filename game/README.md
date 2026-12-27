@@ -219,3 +219,18 @@ illustrations, not representative in-game renders.
 
 `node tools/campaign_check.mjs` and `node tools/reliquary_check.mjs` verify
 campaign and collection state without launching a browser.
+
+### Mobile Lite renderer
+
+Touch devices use separate meshopt-compressed static kit packs in
+`public/assets/mobile/` (regenerate with `node tools/build-mobile-packs.mjs`),
+simplified character indices with original skeletons, diffuse lighting,
+merged architecture batches, spatially culled vegetation and off-map NPC
+visibility, and a capped adaptive rendering resolution. The layout, physical
+colliders, story, inventory and combat rules are shared with desktop. On mobile
+the opening retains all narrative beats but omits the expensive aerial sweep.
+Graphics options change render resolution on mobile, while the lightweight
+assets and shader path stay enabled. Desktop continues to use the original
+full-detail assets and graphics presets.
+The software-rendered Chromium comparison measures continuous animation-loop
+frames, not a physical phone's frame rate.

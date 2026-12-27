@@ -58,6 +58,7 @@ export class StoryLandmarks {
       ring.rotation.x=-Math.PI/2;ring.position.y=.55;root.add(ring);
       const beam=new THREE.Mesh(new THREE.CylinderGeometry(.035,.48,11,16,1,true),new THREE.MeshBasicMaterial({color:c.color,transparent:true,opacity:.12,side:THREE.DoubleSide,depthWrite:false,blending:THREE.AdditiveBlending}));
       beam.position.y=6.2;root.add(beam);
+      if(world.mobile)root.visible=false;
       world.scene.add(root);
       world.worldColliders.addCircle(x,z,1.15);
       for(let j=0;j<6;j++){const a=j*Math.PI/3;world.worldColliders.addCircle(x+Math.cos(a)*2.4,z+Math.sin(a)*2.4,.42);}
@@ -65,10 +66,10 @@ export class StoryLandmarks {
     }
   }
   current(story){return this.sites[story.chapter];}
-  update(dt,story){
+  update(dt,story,playerPos){
     this.t+=dt;
     for(let i=0;i<this.sites.length;i++){
-      const s=this.sites[i];s.root.visible=this.world.area==='world';
+      const s=this.sites[i];s.root.visible=this.world.area==='world'&&(!this.world.mobile||!playerPos||Math.hypot(s.x-playerPos.x,s.z-playerPos.z)<this.world.drawDistance+12);
       const active=story?.chapter===i&&['investigate','combat'].includes(story.phase);
       s.beam.visible=!!active;s.ring.visible=!!active;s.jewel.visible=!!active&&story.phase==='investigate';
       if(active){s.jewel.position.y=2.2+Math.sin(this.t*1.6)*.19;s.jewel.rotation.y+=dt*.8;s.ring.material.opacity=.43+Math.sin(this.t*2.1)*.2;}

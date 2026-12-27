@@ -35,6 +35,7 @@ export class World {
     this.scene = scene;
     this.assets = assets;
     this.renderer = renderer;
+    this.mobile=assets.mobile;scene.userData.mobileLite=this.mobile;
 
     this.area = 'world';
     this.worldColliders = new ColliderSet();
@@ -97,7 +98,7 @@ export class World {
 
     scene.fog = new THREE.FogExp2(0xc9bb9a, 0.0062);
 
-    if (this.renderer) {
+    if (this.renderer&&!this.mobile) {
       scene.environment = buildEnvironment(this.renderer, this.sky);
       scene.environmentIntensity = 0.52;
     }
@@ -124,7 +125,7 @@ export class World {
     scene.add(this.fill);
 
     // --- ground
-    this.ground = await buildGround(seed);
+    this.ground = await buildGround(seed,{mobile:this.mobile});
     scene.add(this.ground);
     onProgress(0.05);
 
@@ -167,6 +168,8 @@ export class World {
 
     this.atmosphere = new Atmosphere(this);
     this.nearFoliage=new NearFoliage(this);
+    for(const m of this.guild.meshes)m.visible=false;
+    for(const l of this.guild.lights)l.visible=false;
     try{this.cityDressing=await new CityDressing().build(this);}catch(error){console.warn("City accents unavailable",error);}
     onProgress(1);
     return this;
@@ -228,10 +231,11 @@ export class World {
     this.fill.intensity = inside ? 0.1 : 0.5;
     // the hall is lit by its lamps; a sun shadow pass indoors only costs a
     // depth-program compile and a full shadow render for no visible gain
-    this.sun.castShadow = !inside;
+    this.sun.castShadow = !inside&&!this.mobile;
     // hidden lamps also drop out of the shader entirely: point lights are
     // per-fragment work for every material in the scene, even far away
-    for (const l of this.guild.lights) l.visible = inside;
+    for (let i=0;i<this.guild.lights.length;i++) this.guild.lights[i].visible = inside&&(!this.mobile||i===0);
+    for(const m of this.guild.meshes)m.visible=inside;
   }
 
   /** Where the player lands when entering / leaving the guild. */
@@ -330,7 +334,7 @@ export class World {
       if (!m.isInstancedMesh) continue;
       const full = m.userData.fullCount ?? m.count;
       const factor = ground.test(m.name) ? groundScale : 1;
-      m.count = Math.max(1, Math.floor(full * factor));
+      m.count = Math.max(ground.test(m.name)&&this.mobile?0:1, Math.floor(full * factor));
     }
   }
 
@@ -351,7 +355,7 @@ export class World {
       this._targetTint.setHex(look.tint);
       this._sunTint.setHex(key==="forest"?0xffdcaa:key==="blight"?0xffab74:key==="desert"?0xffe2b2:0xffd4a0);
       this._hemiTint.setHex(key==="blight"?0xb2afcf:key==="desert"?0xa5c3e3:0xb6cde7);
-      this._targetDensity = look.density * (this.detailScale<.65 ? 1.65 : this.detailScale<.9 ? 1.22 : 1);
+      this._targetDensity = look.density * (this.mobile?2.7:this.detailScale<.65 ? 1.65 : this.detailScale<.9 ? 1.22 : 1);
     }
 
     const k = Math.min(1, dt * 1.1);

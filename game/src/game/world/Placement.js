@@ -164,8 +164,52 @@ export class PlacementBatch {
     this.add(kit, name, trs(x, y, z, yaw, scale, opts?.tiltX || 0, opts?.tiltZ || 0), opts || undefined);
   }
 
+  /** Fold low-poly static architecture into textured spatial batches. The
+   * original transforms and colliders are unchanged. On phones this replaces
+   * dozens of model/material/sector draw calls with a few atlas-like batches.
+   */
+  _flushMobile(models){
+    const bins=new Map(),v=new THREE.Vector3(),n=new THREE.Vector3(),normalMatrix=new THREE.Matrix3(),worldMatrix=new THREE.Matrix4();
+    for(const group of this.entries.values()){
+      const model=models.get(group.kit+'/'+group.name);if(!model)continue;
+      const prims=primitivesOf(group.kit,group.name,model);
+      for(const matrix of group.items){
+        const x=matrix.elements[12],z=matrix.elements[14],sector=Math.floor(x/20)+':'+Math.floor(z/20);
+        for(const prim of prims){
+          const mat=prim.material;
+          if(Array.isArray(mat))continue; // GLTFLoader emits one material per primitive
+          const key=sector+'/'+mat.uuid;
+          let bin=bins.get(key);if(!bin){bin={mat,position:[],normals:[],uv:[],color:[],index:[]};bins.set(key,bin);}
+          worldMatrix.multiplyMatrices(matrix,prim.matrix);normalMatrix.getNormalMatrix(worldMatrix);
+          const g=prim.geometry,p=g.attributes.position,normal=g.attributes.normal,uv=g.attributes.uv,c=g.attributes.color;
+          const offset=bin.position.length/3;
+          for(let i=0;i<p.count;i++){
+            v.fromBufferAttribute(p,i).applyMatrix4(worldMatrix);bin.position.push(v.x,v.y,v.z);
+            if(normal)n.fromBufferAttribute(normal,i).applyMatrix3(normalMatrix).normalize();else n.set(0,1,0);
+            bin.normals.push(n.x,n.y,n.z);
+            bin.uv.push(uv?uv.getX(i):0,uv?uv.getY(i):0);
+            if(mat.vertexColors)bin.color.push(c?c.getX(i):1,c?c.getY(i):1,c?c.getZ(i):1);
+          }
+          const idx=g.index;
+          if(idx){for(let i=0;i<idx.count;i++)bin.index.push(offset+idx.getX(i));}
+          else {for(let i=0;i<p.count;i++)bin.index.push(offset+i);}
+        }
+      }
+    }
+    const created=[];
+    for(const bin of bins.values()){
+      const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(bin.position,3));geo.setAttribute('normal',new THREE.Float32BufferAttribute(bin.normals,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(bin.uv,2));
+      if(bin.mat.vertexColors)geo.setAttribute('color',new THREE.Float32BufferAttribute(bin.color,3));
+      geo.setIndex(bin.index);geo.computeBoundingSphere();
+      const mesh=new THREE.Mesh(geo,bin.mat);mesh.name='mobile-architecture';mesh.boundingSphere=geo.boundingSphere;mesh.userData.tris=bin.index.length/3;
+      this.scene.add(mesh);created.push(mesh);
+    }
+    this.entries.clear();return created;
+  }
+
   /** Build the meshes. `models` maps "kit/name" -> loaded Object3D. */
   flush(models) {
+    if(this.scene.userData.mobileLite&&[...this.entries.values()].every(g=>g.kit!=='nature'))return this._flushMobile(models);
     const created = [];
     for (const group of this.entries.values()) {
       const model = models.get(`${group.kit}/${group.name}`);
@@ -185,7 +229,9 @@ export class PlacementBatch {
           ? p.geometry.index.count
           : p.geometry.attributes.position.count) / 3;
       }
-      const chunks = (group.kit === 'nature' && modelTris < 1200) ? 1 : CHUNKS;
+      const mobile=this.scene.userData.mobileLite;
+      if(mobile&&/Grass|Clover|Flower|Petal|Mushroom|Pebble|Fern|Plant|Bush/i.test(group.name))continue;
+      const chunks = (group.kit === 'nature' && modelTris < 1200&&!mobile) ? 1 : CHUNKS;
 
       // bucket by angular sector so the frustum has something to reject
       const sectors = new Map();
@@ -194,7 +240,7 @@ export class PlacementBatch {
         const z = m.elements[14];
         const a = Math.atan2(z, x);
         const s = chunks === 1 ? 0
-          : group.kit==='nature' ? Math.floor(x/28)+':'+Math.floor(z/28)
+          : group.kit==='nature' ? Math.floor(x/(mobile?18:28))+':'+Math.floor(z/(mobile?18:28))
           : Math.min(chunks - 1, Math.max(0, Math.floor(((a + Math.PI) / (Math.PI * 2)) * chunks)));
         if (!sectors.has(s)) sectors.set(s, []);
         sectors.get(s).push(m);

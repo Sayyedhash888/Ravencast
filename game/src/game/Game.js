@@ -360,6 +360,7 @@ export class Game {
         lines: lines[spot.role] || [],
       });
       npc.homeSpot = spot;
+      npc.root.visible=false;
       this.scene.add(npc.root);
       this.npcs.push(npc);
     }
@@ -412,6 +413,7 @@ export class Game {
     this.applyEquipment();
 
     this.world.exitGuild();
+    for(const n of this.npcs)n.root.visible=false;
     const [sx, sz] = this.world.city.spawnPoint;
     this.player.root.position.set(sx, this.world.groundAt(sx, sz), sz);
     this.world.colliders.resolve(this.player.root.position,.7);
@@ -629,6 +631,7 @@ export class Game {
       this._setEnemiesVisible(false);
     } else {
       if (this.world.area === 'guild') this.world.exitGuild();
+      for(const n of this.npcs)n.root.visible=false;
       this._setEnemiesVisible(true);
     }
 
@@ -729,7 +732,8 @@ export class Game {
       beats[3].lines=[{speaker:'Chronicler',text:'You are a ranger returned from the border. Three watchfires have failed. Your city has one last chance.'},{speaker:'Chronicler',text:'Find Maren in the guild hall. The oath is yours to carry.'}];
       for(const b of beats) if(b.type==='camera') b.duration*=0.67;
     }
-    this.cutscene.play(beats);
+    const mobileBeats=this.graphics?.mobile?beats.filter(b=>b.type!=='camera'):beats;
+    this.cutscene.play(mobileBeats);
     document.body.classList.add('cinematic');
   }
 
@@ -738,6 +742,8 @@ export class Game {
   enterGuild() {
     this.ui.transition(() => {
       this.world.enterGuild();
+      for(const n of this.npcs)n.root.visible=true;
+      for(const n of this.citizens)n.root.visible=false;
       // combat is suspended indoors: the pack waits outside (and never gets
       // clamped into the room by the interior bounds)
       this._setEnemiesVisible(false);
@@ -778,6 +784,7 @@ export class Game {
   exitGuild() {
     this.ui.transition(() => {
       this.world.exitGuild();
+      for(const n of this.npcs)n.root.visible=false;
       this._setEnemiesVisible(true);
       const [gx, gz] = this.world.city.guild.doorWorld;
       this.player.root.position.set(gx, this.world.groundAt(gx, gz), gz + 2.5);
@@ -800,7 +807,7 @@ export class Game {
     const fromGuild = this.world.area === 'guild';
 
     this.ui.transition(() => {
-      if (fromGuild) this.world.exitGuild();
+      if (fromGuild) {this.world.exitGuild();for(const n of this.npcs)n.root.visible=false;}
 
       if (id === 'city') {
         const [gx, gz] = this.world.city.spawnPoint;
@@ -865,7 +872,7 @@ export class Game {
         return { kind: 'board', label: 'Mission board' };
       }
 
-      const npc = Npc.nearest(this.npcs, p.x, p.z, 3.4);
+      const npc = Npc.nearest(this.npcs.filter(n=>n.root.visible), p.x, p.z, 3.4);
       if (npc) {
         if (npc.role === 'receptionist') {
           return { kind: 'receptionist', label: 'Speak with Maren', npc };
@@ -893,7 +900,7 @@ export class Game {
       return { kind: 'guildDoor', label: 'Enter the Guild hall' };
     }
 
-    const citizen=Npc.nearest(this.citizens,p.x,p.z,2.8);
+    const citizen=Npc.nearest(this.citizens.filter(n=>n.root.visible),p.x,p.z,2.8);
     if(citizen) return {kind:'npc',label:'Speak with '+citizen.displayName,npc:citizen};
     const [gx, gz] = this.world.city.gate;
     if (Math.hypot(p.x - gx, p.z - gz) < 5.5) {
@@ -1455,13 +1462,11 @@ export class Game {
         this.enemies[i].update(dt);
       }
     }
-    if (inGuild) {
-      for (const n of this.npcs) n.update(dt, this.player.root.position);
-    }
-    for(const n of this.citizens){n.root.visible=!inGuild&&Math.hypot(n.root.position.x-this.player.root.position.x,n.root.position.z-this.player.root.position.z)<48;if(n.root.visible)n.update(dt,this.player.root.position);}
+    for(const n of this.npcs){const essential=n.role==='receptionist'||n.role==='quartermaster';n.root.visible=inGuild&&(!this.graphics?.mobile||essential||Math.hypot(n.root.position.x-this.player.root.position.x,n.root.position.z-this.player.root.position.z)<8);if(n.root.visible)n.update(dt,this.player.root.position);}
+    for(const n of this.citizens){n.root.visible=!inGuild&&Math.hypot(n.root.position.x-this.player.root.position.x,n.root.position.z-this.player.root.position.z)<(this.graphics?.mobile?12:48);if(n.root.visible)n.update(dt,this.player.root.position);}
 
     if (!inGuild && !this.blocked) this._updateSpawning(dt);
-    this.landmarks.update(rawDt,this.story);
+    this.landmarks.update(rawDt,this.story,this.player.root.position);
     this.contactShadows.update(this);
     this._updateTargetLock(dt);
 

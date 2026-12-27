@@ -200,10 +200,10 @@ function groundTexture(rng) {
 }
 
 /** One mesh for the whole world, coloured per biome from the same weights. */
-export async function buildGround(seed = 99) {
+export async function buildGround(seed = 99,{mobile=false}={}) {
   const rng = mulberry32(seed);
   const size = 660;
-  const segs = 200;
+  const segs = mobile?108:200;
 
   const geo = new THREE.PlaneGeometry(size, size, segs, segs);
   geo.rotateX(-Math.PI / 2);
@@ -248,11 +248,11 @@ export async function buildGround(seed = 99) {
   let albedo=groundTexture(rng), bump=null;
   try {
     const loader=new THREE.TextureLoader();
-    const [a,b]=await Promise.all([loader.loadAsync('/assets/art/ground.webp'),loader.loadAsync('/assets/art/ground-height.webp')]);
-    for(const t of [a,b]){t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(126,126);t.anisotropy=8;}
+    const [a,b]=await Promise.all([loader.loadAsync('/assets/art/ground.webp'),mobile?Promise.resolve(null):loader.loadAsync('/assets/art/ground-height.webp')]);
+    for(const t of [a,b].filter(Boolean)){t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(126,126);t.anisotropy=mobile?1:8;}
     a.colorSpace=THREE.SRGBColorSpace;albedo.dispose();albedo=a;bump=b;
   } catch { /* deterministic canvas fallback */ }
-  const mat = new THREE.MeshStandardMaterial({
+  const mat = mobile?new THREE.MeshLambertMaterial({map:albedo,vertexColors:true}):new THREE.MeshStandardMaterial({
     map: albedo,
     bumpMap:bump,
     bumpScale:.14,

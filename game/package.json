@@ -18,7 +18,8 @@
   },
   "license": "MIT",
   "dependencies": {
-    "three": "^0.186.1"
+    "three": "^0.186.1",
+    "meshoptimizer": "1.2.0"
   },
   "devDependencies": {
     "@gltf-transform/cli": "^4.5.1",

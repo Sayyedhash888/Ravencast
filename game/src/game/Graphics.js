@@ -49,14 +49,18 @@ export class GraphicsSettings {
   constructor({ touchDevice = false } = {}) {
     // Medium is the desktop default; phones start on Low so they are smooth
     // out of the box. A saved choice always wins.
+    this.mobile=touchDevice;
     this.preset = touchDevice ? 'low' : 'medium';
     try {
       const saved = localStorage.getItem(KEY);
-      if (PRESETS[saved]) this.preset = saved;
+      if (PRESETS[saved]&&!touchDevice) this.preset = saved;
     } catch { /* storage may be blocked; stay on the default */ }
   }
 
-  get config() { return PRESETS[this.preset]; }
+  get config() {
+    if(this.mobile){const cap={low:.70,medium:.85,high:1.0}[this.preset];return {...PRESETS[this.preset],pixelRatio:cap,shadows:false,drawDistance:30,particles:.24,detail:.28,ground:.035};}
+    return PRESETS[this.preset];
+  }
 
   set(preset) {
     if (!PRESETS[preset]) return this.preset;
@@ -73,7 +77,7 @@ export class GraphicsSettings {
     engine.pixelRatioCap = Math.min(window.devicePixelRatio, cfg.pixelRatio);
     engine.setPixelRatio(engine.pixelRatioCap);
     engine.renderer.shadowMap.enabled = cfg.shadows;
-    engine.setCinematicFX(this.preset==='high');
+    engine.setCinematicFX(!this.mobile&&this.preset==='high');
   }
 
   /** World-side settings; call after build and whenever the preset changes. */

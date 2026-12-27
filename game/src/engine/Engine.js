@@ -12,16 +12,18 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
  * should keep moving regardless — camera shake, UI tweens, particles.
  */
 export class Engine {
-  constructor(canvas) {
+  constructor(canvas,{mobile=false}={}) {
     this.canvas = canvas;
+    this.mobile=mobile;
+    this.minPixelRatio=mobile?.45:.6;
 
     this.renderer = new THREE.WebGLRenderer({
       canvas,
-      antialias: true,
-      powerPreference: 'high-performance',
+      antialias: !mobile,
+      powerPreference: mobile?'low-power':'high-performance',
       stencil: false,
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio,mobile?.7:1.5));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -45,6 +47,7 @@ export class Engine {
     this._pixelRatio = this.renderer.getPixelRatio();
     this._perfTime = 0;
     this._perfFrames = 0;
+    this._renderBudget=0;
     /** Smoothed frames per second, refreshed with the resolution sampler. */
     this.fps = 0;
 
@@ -129,6 +132,7 @@ export class Engine {
     }
 
     if(!this.rendering) return;
+    if(this.mobile){this._renderBudget+=realDt;if(this._renderBudget<1/30)return;this._renderBudget=0;}
     if(this.composer && this.cinematicFX) this.composer.render(rawDt);
     else this.renderer.render(this.scene, this.camera);
     this._adaptResolution(Math.min(realDt,0.3));
@@ -149,9 +153,9 @@ export class Engine {
     this._perfFrames = 0;
     this.fps = Math.round(1 / Math.max(avg, 0.001));
 
-    if (avg > 0.019 && this._pixelRatio > 0.6) {
-      this.setPixelRatio(Math.max(0.6, this._pixelRatio - 0.2));
-    } else if (avg < 0.014 && this._pixelRatio < this.pixelRatioCap) {
+    if (avg > (this.mobile?.036:.019) && this._pixelRatio > this.minPixelRatio) {
+      this.setPixelRatio(Math.max(this.minPixelRatio, this._pixelRatio - 0.15));
+    } else if (avg < (this.mobile?.025:.014) && this._pixelRatio < this.pixelRatioCap) {
       this.setPixelRatio(Math.min(this.pixelRatioCap, this._pixelRatio + 0.2));
     }
   }

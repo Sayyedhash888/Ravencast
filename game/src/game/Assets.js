@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { buildHeadLibrary } from './Head.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { MeshoptSimplifier } from 'meshoptimizer';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /**
  * Everything the packs contain shares one UE5-style skeleton
@@ -54,8 +57,11 @@ const KITS = {
 };
 
 export class Assets {
-  constructor() {
+  constructor({mobile=false}={}) {
+    this.mobile=mobile;
+    this.mobilePacks=new Map();this.mobileMaterials=new WeakMap();this.mobileTextures=new WeakMap();
     this.loader = new GLTFLoader();
+    this.loader.setMeshoptDecoder(MeshoptDecoder);
     this.gltf = {};
     /** lib -> Map<clipName, AnimationClip> */
     this.clips = { UAL1: new Map(), UAL2: new Map() };
@@ -84,6 +90,7 @@ export class Assets {
         partial.set(key, f);
         report();
       });
+      if(this.mobile)this._liteMaterials(this.gltf[key].scene,true);
       partial.delete(key);
       completed++;
       report();
@@ -111,7 +118,34 @@ export class Assets {
       console.error('[Assets] head library failed:', err);
       this.heads = null;
     }
+    if(this.mobile){
+      await MeshoptSimplifier.ready;
+      // One LOD per shared skinned source, before any NPC or enemy clones.
+      for(const key of [...Object.keys(CHARACTERS),...Object.keys(CREATURES)]){
+        this.gltf[key].scene.traverse(o=>{if(o.isMesh)o.geometry=this._liteGeometry(o.geometry,true);});
+      }
+      if(this.heads){
+        for(const h of [this.heads.male,this.heads.female]){
+          for(const k of ['skinGeo','eyesGeo','browsGeo'])if(h?.[k])h[k]=this._liteGeometry(h[k],false);
+        }
+        for(const h of Object.values(this.heads.hair))if(h?.geo)h.geo=this._liteGeometry(h.geo,false);
+      }
+    }
     return this;
+  }
+
+  _liteGeometry(source,skinned){
+    if(!source?.attributes?.position||source.attributes.position.count<180)return source;
+    const geo=source.index?source:mergeVertices(source,1e-5);
+    const pos=geo.attributes.position,idx=geo.index;if(!idx||idx.count<600)return geo;
+    const coords=new Float32Array(pos.count*3);
+    for(let i=0;i<pos.count;i++){coords[i*3]=pos.getX(i);coords[i*3+1]=pos.getY(i);coords[i*3+2]=pos.getZ(i);}
+    const indices=new Uint32Array(idx.array),target=Math.max(90,Math.floor(indices.length*(skinned?.29:.38)/3)*3);
+    try{
+      const [lod]=MeshoptSimplifier.simplify(indices,coords,3,target,.035,skinned?['RegularizeLight']:[]);
+      if(lod.length>=90&&lod.length<indices.length*.95){geo.setIndex(new THREE.BufferAttribute(pos.count<=65535?new Uint16Array(lod):lod,1));}
+    }catch{/* Original mesh is still valid */}
+    return geo;
   }
 
   _load(url, onProgress) {
@@ -189,11 +223,58 @@ export class Assets {
    * Cached and shared: instances are drawn with InstancedMesh or cloned, so the
    * caller must not mutate the returned object.
    */
+  _liteTexture(t,resize){
+    if(!t||!resize)return t;
+    if(this.mobileTextures.has(t))return this.mobileTextures.get(t);
+    const image=t.image,w=image?.width||0,h=image?.height||0;
+    if(Math.max(w,h)<=512){t.anisotropy=1;return t;}
+    const scale=512/Math.max(w,h),c=document.createElement('canvas');c.width=Math.max(1,Math.round(w*scale));c.height=Math.max(1,Math.round(h*scale));
+    c.getContext('2d').drawImage(image,0,0,c.width,c.height);
+    const tex=t.clone();tex.source=new THREE.Source(c);tex.anisotropy=1;tex.needsUpdate=true;
+    this.mobileTextures.set(t,tex);return tex;
+  }
+
+  _liteMaterials(scene,resize=false){
+    scene.traverse(o=>{if(!o.isMesh||!o.material)return;
+      const convert=m=>{
+        if(this.mobileMaterials.has(m))return this.mobileMaterials.get(m);
+        const mat=new THREE.MeshLambertMaterial({color:m.color||0xffffff,map:this._liteTexture(m.map,resize)||null,
+          emissive:m.emissive||0x000000,emissiveIntensity:m.emissiveIntensity??1,vertexColors:!!m.vertexColors,
+          opacity:m.opacity??1,transparent:!!m.transparent&&!(m.alphaTest>0),
+          alphaTest:m.alphaTest>0?Math.max(.35,m.alphaTest):0,side:m.side,depthWrite:true});
+        mat.name=m.name;this.mobileMaterials.set(m,mat);return mat;
+      };
+      o.material=Array.isArray(o.material)?o.material.map(convert):convert(o.material);
+      o.castShadow=false;o.receiveShadow=false;
+    });return scene;
+  }
+
+  _mobileKit(kit,name){
+    if(!this.mobilePacks.has(kit)){
+      this.mobilePacks.set(kit,this._load('assets/mobile/'+kit+'.glb',()=>{}).then(gltf=>{
+        this._liteMaterials(gltf.scene);
+        const map=new Map(gltf.scene.children.map(node=>[node.name,node]));
+        for(const node of map.values())node.removeFromParent();
+        return map;
+      }));
+    }
+    return this.mobilePacks.get(kit).then(map=>{
+      const node=map.get(name);if(!node)throw Error('Missing mobile model '+kit+'/'+name);
+      if(kit==='village'&&/^Floor_/.test(name)){
+        // Floor tiles are visually textured, not physical obstacles. Replace
+        // hundreds of beveled brick boards with four vertices each on phones.
+        let material;node.traverse(o=>{if(o.isMesh&&!material)material=o.material;});
+        if(material){const plane=new THREE.Mesh(new THREE.PlaneGeometry(2,2).rotateX(-Math.PI/2),material);
+          const group=new THREE.Group();group.name=name;group.add(plane);return group;}
+      }
+      return node;
+    });
+  }
+
   kit(kitName, name) {
     const key = `${kitName}/${name}`;
     if (this.kitCache.has(key)) return this.kitCache.get(key);
-    const promise = this._load(`${KITS[kitName]}${name}.gltf`, () => {}).then((gltf) => {
-      const scene = gltf.scene;
+    const promise = (this.mobile?this._mobileKit(kitName,name):this._load(`${KITS[kitName]}${name}.gltf`, () => {}).then(g=>g.scene)).then((scene) => {
       scene.traverse((o) => {
         if (!o.isMesh) return;
         o.castShadow = true;

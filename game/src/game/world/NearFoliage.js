@@ -26,7 +26,7 @@ export class NearFoliage {
         transformed.x += wind*pow(position.y,1.7);
         transformed.z += wind*.6*position.y;`);
     };
-    const max=8500;this.mesh=new THREE.InstancedMesh(geo,mat,max);this.mesh.count=0;this.mesh.castShadow=false;this.mesh.receiveShadow=true;this.mesh.frustumCulled=false;
+    const max=world.mobile?1200:8500;this.mesh=new THREE.InstancedMesh(geo,mat,max);this.mesh.count=0;this.mesh.castShadow=false;this.mesh.receiveShadow=true;this.mesh.frustumCulled=false;
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);world.scene.add(this.mesh);
     this.o=new THREE.Object3D();this.color=new THREE.Color();
   }
@@ -38,11 +38,11 @@ export class NearFoliage {
     if(gx===this.lastX&&gz===this.lastZ&&detail===this.lastDetail)return;
     this.lastX=gx;this.lastZ=gz;this.lastDetail=detail;
     let count=0;
-    const tiles=[];for(let iz=-3;iz<=3;iz++)for(let ix=-3;ix<=3;ix++)tiles.push([ix,iz]);tiles.sort((a,b)=>Math.hypot(...a)-Math.hypot(...b));
+    const tiles=[];for(let iz=worldMobileMin(this.world);iz<=-worldMobileMin(this.world);iz++)for(let ix=worldMobileMin(this.world);ix<=-worldMobileMin(this.world);ix++)tiles.push([ix,iz]);tiles.sort((a,b)=>Math.hypot(...a)-Math.hypot(...b));
     for(const [ix,iz] of tiles){
       const xx=gx+ix,zz=gz+iz;
       const rng=mulberry32((xx*73856093)^(zz*19349663)^0x045d9f3b);
-      const range=Math.hypot(ix,iz);const n=Math.round(range<1.5?250+detail*180:range<2.9?100+detail*90:38+detail*35);
+      const range=Math.hypot(ix,iz);const n=Math.round((range<1.5?250+detail*180:range<2.9?100+detail*90:38+detail*35)*(this.world.mobile?.28:1));
       for(let k=0;k<n;k++){
         const x=xx*8+rng()*8,z=zz*8+rng()*8;
         if(Math.hypot(x,z)<CITY.wallRadius+5||Math.hypot(x,z)>297||valueNoise(x*.15,z*.15,8)<.34)continue;
@@ -62,3 +62,5 @@ export class NearFoliage {
     this.mesh.count=count;this.mesh.instanceMatrix.needsUpdate=true;if(this.mesh.instanceColor)this.mesh.instanceColor.needsUpdate=true;
   }
 }
+
+function worldMobileMin(world){return world.mobile?-1:-3;}

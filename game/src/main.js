@@ -13,14 +13,13 @@ import { TouchControls } from './ui/TouchControls.js';
  */
 
 const canvas = document.getElementById('viewport');
+const touchDevice = TouchControls.detect();
 const ui = new UI();
 
-const engine = new Engine(canvas);
+const engine = new Engine(canvas,{mobile:touchDevice});
 const input = new Input(canvas);
 const audio = new Audio();
-const assets = new Assets();
-
-const touchDevice = TouchControls.detect();
+const assets = new Assets({mobile:touchDevice});
 const graphics = new GraphicsSettings({ touchDevice });
 
 // the preset owns the pixel ratio and shadow switch from the very first frame

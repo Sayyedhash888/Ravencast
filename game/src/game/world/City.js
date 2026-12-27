@@ -142,6 +142,8 @@ function buildHouse(batch, models, opts) {
       }
     }
 
+    // Outdoor buildings cannot be entered; mobile does not draw hidden floors.
+    if(batch.scene.userData.mobileLite)continue;
     // interior floor deck
     const floorName = ground ? 'Floor_RedBrick' : 'Floor_WoodDark';
     for (let ix = 0; ix < nX; ix++) {

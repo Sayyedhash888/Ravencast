@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import { CITY, terrainHeight } from './Regions.js';
 
 /** Architectural accents use the existing licensed stone material plus simple
@@ -9,10 +10,11 @@ export class CityDressing {
     this.flames=[];this.flags=[];
     const l=new THREE.TextureLoader();
     const map=await l.loadAsync('/assets/village/T_UnevenBrick_BaseColor.webp');
-    const normal=await l.loadAsync('/assets/village/T_UnevenBrick_Normal.webp');
-    map.colorSpace=THREE.SRGBColorSpace;map.wrapS=map.wrapT=normal.wrapS=normal.wrapT=THREE.RepeatWrapping;
-    map.repeat.set(3,2);normal.repeat.set(3,2);
-    const stone=new THREE.MeshStandardMaterial({color:0xd7d1bf,map,normalMap:normal,roughness:.92});
+    const normal=world.mobile?null:await l.loadAsync('/assets/village/T_UnevenBrick_Normal.webp');
+    map.colorSpace=THREE.SRGBColorSpace;map.wrapS=map.wrapT=THREE.RepeatWrapping;if(normal)normal.wrapS=normal.wrapT=THREE.RepeatWrapping;
+    map.repeat.set(3,2);if(normal)normal.repeat.set(3,2);
+    const Mat=world.mobile?THREE.MeshLambertMaterial:THREE.MeshStandardMaterial;
+    const stone=new Mat(world.mobile?{color:0xd7d1bf,map}:{color:0xd7d1bf,map,normalMap:normal,roughness:.92});
     const brass=new THREE.MeshStandardMaterial({color:0x8d7655,roughness:.55,metalness:.55});
     const roof=new THREE.MeshStandardMaterial({color:0x32464b,roughness:.82,metalness:.08});
     const mesh=(geometry,material,x,y,z)=>{const m=new THREE.Mesh(geometry,material);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;this.root.add(m);return m;};
@@ -50,7 +52,7 @@ export class CityDressing {
     const fy=terrainHeight(fx,fz);
     if(!world.worldColliders.blocked(fx,fz,2.2)){
       mesh(new THREE.CylinderGeometry(2.25,2.45,.42,24),stone,fx,fy+.21,fz);
-      const waterMat=new THREE.MeshPhysicalMaterial({color:0x427f87,metalness:.49,roughness:.23,clearcoat:1,clearcoatRoughness:.18,transparent:true,opacity:.9});
+      const waterMat=world.mobile?new THREE.MeshLambertMaterial({color:0x427f87}):new THREE.MeshPhysicalMaterial({color:0x427f87,metalness:.49,roughness:.23,clearcoat:1,clearcoatRoughness:.18,transparent:true,opacity:.9});
       this.water=mesh(new THREE.CircleGeometry(1.91,48),waterMat,fx,fy+.46,fz);this.water.rotation.x=-Math.PI/2;this.water.castShadow=false;
       const rim=mesh(new THREE.TorusGeometry(2.06,.16,8,48),stone,fx,fy+.55,fz);rim.rotation.x=Math.PI/2;
       mesh(new THREE.CylinderGeometry(.36,.64,1.25,8),stone,fx,fy+.9,fz);
@@ -84,14 +86,29 @@ export class CityDressing {
     const c=document.createElement('canvas');c.width=512;c.height=128;const cc=c.getContext('2d');cc.fillStyle='#1e2424';cc.fillRect(0,0,512,128);cc.strokeStyle='#c6a773';cc.lineWidth=5;cc.strokeRect(6,6,500,116);cc.font='38px Georgia';cc.textAlign='center';cc.textBaseline='middle';cc.fillStyle='#eadab9';cc.fillText('RAVENS GUILD',256,64);
     const signTex=new THREE.CanvasTexture(c);signTex.colorSpace=THREE.SRGBColorSpace;
     const sign=mesh(new THREE.PlaneGeometry(3.35,.84),new THREE.MeshStandardMaterial({map:signTex,roughness:.8,side:THREE.DoubleSide}),0,3.45,-23.78);sign.castShadow=false;
+    if(world.mobile){
+      // Group static ornaments sharing material and vertex layout. Flags are
+      // static in Lite mode. This consolidates battlements, poles, the statue
+      // and banners without changing their silhouette.
+      const batches=new Map(),skip=new Set([this.water,...this.flames.map(f=>f.flame)]);
+      for(const o of this.root.children){if(!o.isMesh||skip.has(o)||Array.isArray(o.material))continue;
+        const geo=o.geometry,key=o.material.uuid+'/'+Object.keys(geo.attributes).sort().join(',')+'/'+!!geo.index;
+        if(!batches.has(key))batches.set(key,[]);batches.get(key).push(o);}
+      for(const list of batches.values()){if(list.length<3)continue;
+        const pieces=list.map(o=>{o.updateMatrix();return o.geometry.clone().applyMatrix4(o.matrix);});
+        const combined=mergeGeometries(pieces);pieces.forEach(g=>g.dispose());if(!combined)continue;
+        list.forEach(o=>o.removeFromParent());const merged=new THREE.Mesh(combined,list[0].material);this.root.add(merged);
+      }
+      world.assets._liteMaterials(this.root);
+    }
     return this;
   }
   update(dt,p){
     this.t+=dt;this.root.visible=this.world.area==='world'&&Math.hypot(p.x,p.z)<this.world.drawDistance+52;
     if(!this.root.visible)return;
     for(let i=0;i<this.flames.length;i++){const {flame,halo}=this.flames[i];const f=1+Math.sin(this.t*12+i*4)*.13+Math.sin(this.t*21+i)*.08;flame.scale.set(.92/f,f,.92/f);halo.scale.set(2.2*f,2.2*f,1);}
-    if(this.water)this.water.material.roughness=.21+Math.sin(this.t*1.1)*.025;
-    for(let i=0;i<this.flags.length;i++){const f=this.flags[i],a=f.geometry.attributes.position.array;a[8]=Math.sin(this.t*2.7+i*.8)*.12;f.geometry.attributes.position.needsUpdate=true;f.geometry.computeVertexNormals();}
+    if(this.water&&!this.world.mobile)this.water.material.roughness=.21+Math.sin(this.t*1.1)*.025;
+    for(let i=0;i<this.flags.length&&!this.world.mobile;i++){const f=this.flags[i],a=f.geometry.attributes.position.array;a[8]=Math.sin(this.t*2.7+i*.8)*.12;f.geometry.attributes.position.needsUpdate=true;f.geometry.computeVertexNormals();}
     let nearest=null,distance=16;
     for(const f of this.flames){const d=Math.hypot(f.flame.position.x-p.x,f.flame.position.z-p.z);if(d<distance){distance=d;nearest=f.flame.position;}}
     if(this.lamp){this.lamp.visible=!!nearest&&this.world.detailScale>.65;if(nearest){this.lamp.position.copy(nearest);this.lamp.intensity=10+Math.sin(this.t*8)*1.1;}}
