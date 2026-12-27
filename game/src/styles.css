@@ -1106,3 +1106,42 @@ button[hidden]{display:none!important}
 
 .relic-portrait{aspect-ratio:1}
 #reliquary-close{position:fixed;top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));z-index:21;background:#15212a;border:1px solid #cbb07c99;color:#f5e6ce;min-height:36px;padding:8px 12px;font-size:10px;box-shadow:0 5px 18px #0009}
+
+/* Landscape phones: all input targets stay along the edges, not on the hero. */
+body.touch .prompt kbd{display:none}
+body.touch .prompt{backdrop-filter:none;background:#10171bd9;border-color:#d6b47960;font-size:11px;padding:6px 9px}
+body.touch .tracker{pointer-events:none}
+@media (orientation:landscape) and (max-height:600px){
+  body.touch .hud-top{padding:max(8px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 0 max(12px,env(safe-area-inset-left));gap:8px}
+  body.touch .place-block{padding:4px 8px;min-width:0}
+  body.touch .place-block .label{font-size:8px;letter-spacing:.13em}
+  body.touch .place-block #region-name{font-size:16px;line-height:1.05}
+  body.touch .score-block{display:flex;align-items:center;min-width:0;padding:5px 8px;gap:9px}
+  body.touch .score-row,body.touch .score-row.small{gap:4px;font-size:13px;line-height:1}
+  body.touch .score-row .label{font-size:7px;letter-spacing:.05em}
+  body.touch .tracker{top:48px;left:max(12px,env(safe-area-inset-left));width:min(25vw,190px);max-width:none;padding:5px 8px;background:linear-gradient(90deg,#0a1115a8,#0a111510)}
+  body.touch .tracker-head .label{font-size:8px;letter-spacing:.12em}
+  body.touch .tracker-title{font-size:12px;line-height:1.2;margin:3px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  body.touch .tracker-body{font-size:10px;line-height:1.25}
+  body.touch .guide{left:50%;right:auto;top:max(9px,env(safe-area-inset-top));transform:translateX(-50%);max-width:32vw;font-size:9px;gap:5px;padding:5px 8px;white-space:nowrap}
+  body.touch .guide-label{overflow:hidden;text-overflow:ellipsis}
+  body.touch .stick{left:max(12px,env(safe-area-inset-left));bottom:max(15px,env(safe-area-inset-bottom));width:100px;height:100px}
+  body.touch .stick-knob{width:42px;height:42px;margin:-21px 0 0 -21px}
+  body.touch .touch-pad{right:max(12px,env(safe-area-inset-right));bottom:max(9px,env(safe-area-inset-bottom));grid-template-columns:46px 46px 46px;grid-template-rows:46px 46px 46px;gap:4px}
+  body.touch .tbtn{width:46px;height:46px;font-size:10px}
+  body.touch .touch-meta{right:max(12px,env(safe-area-inset-right));left:auto;top:auto;bottom:calc(max(9px,env(safe-area-inset-bottom)) + 150px);transform:none;gap:5px}
+  body.touch .tbtn.small{width:42px;height:42px;font-size:9px}
+  body.touch .hud-bottom{padding:0;bottom:max(10px,env(safe-area-inset-bottom));background:none}
+  body.touch .vitals{width:min(30vw,255px)}
+  body.touch .vitals .bar-health{height:13px}
+  body.touch .bar-stamina{height:8px}
+  body.touch .bar-text{font-size:8px}
+  body.touch .equip{font-size:8px;line-height:1.1}
+  body.touch .prompt{left:max(12px,env(safe-area-inset-left));bottom:calc(max(15px,env(safe-area-inset-bottom)) + 108px);transform:none;max-width:23vw}
+  body.touch .prompt.hidden{transform:translateY(5px)}
+  body.touch .combo{bottom:57px}
+  body.touch .boss-hud{bottom:19%;width:30vw}
+}
+@media (orientation:portrait){
+  body.touch .prompt{left:12px;bottom:calc(env(safe-area-inset-bottom) + 240px);max-width:47vw;transform:none}
+}

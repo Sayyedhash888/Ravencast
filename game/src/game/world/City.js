@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { trs, PlacementBatch, loadModels, mulberry32, smoothstep } from './Placement.js';
 import { CITY, terrainHeight, terrainSlope } from './Regions.js';
+import {originalHouse} from './Architecture.js';
 
 /**
  * Ravenshold — the hub city, assembled from the Medieval Village MegaKit.
@@ -83,7 +84,8 @@ function buildHouse(batch, models, opts) {
   const local = new THREE.Matrix4();
   const place = (kit, name, lx, ly, lz, lyaw = 0, scale = 1, o = undefined) => {
     local.copy(trs(lx, ly, lz, lyaw, scale));
-    batch.add(kit, name, new THREE.Matrix4().multiplyMatrices(base, local), o);
+    // Retain deterministic placement RNG but replace the visible facade with original geometry.
+    // The old modular kit is still used for city props and the guild interior.
   };
 
   const halfW = span / 2;
@@ -192,6 +194,9 @@ function buildHouse(batch, models, opts) {
     place('village', vine, -halfW + 0.25, 0, halfD * 0.3, Math.PI / 2);
   }
 
+  const key='house-'+[span,length,floors,doorModule,Number(chimney),Number(quoins),Number(batch.scene.userData.mobileLite)].join('-');
+  if(!models.has('custom/'+key))models.set('custom/'+key,originalHouse({span,length,floors,doorModule,chimney,quoins,mobile:!!batch.scene.userData.mobileLite}));
+  batch.add('custom',key,base);
   const c = Math.cos(yaw);
   const s = Math.sin(yaw);
   const toWorld = (lx, lz) => [x + lx * c + lz * s, z - lx * s + lz * c];

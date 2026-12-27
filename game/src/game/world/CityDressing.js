@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import { CITY, terrainHeight } from './Regions.js';
+import {originalCurtainWall} from './Architecture.js';
 
 /** Architectural accents use the existing licensed stone material plus simple
  * geometry rather than extra high-poly kits. */
 export class CityDressing {
   async build(world){
     this.world=world;this.root=new THREE.Group();world.scene.add(this.root);this.t=0;
-    this.flames=[];this.flags=[];
+    this.flames=[];this.flags=[];this.root.add(originalCurtainWall({mobile:world.mobile}));
     const l=new THREE.TextureLoader();
     const map=await l.loadAsync('/assets/village/T_UnevenBrick_BaseColor.webp');
     const normal=world.mobile?null:await l.loadAsync('/assets/village/T_UnevenBrick_Normal.webp');
