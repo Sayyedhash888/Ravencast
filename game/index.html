@@ -29,17 +29,17 @@
   </div>
 
   <div class="touch-pad">
-    <button class="tbtn btn-y" data-tap="KeyF" aria-label="Heavy attack">Heavy</button>
-    <button class="tbtn btn-x" data-hold="attack" aria-label="Attack">Strike</button>
-    <button class="tbtn btn-b" data-hold="guard" aria-label="Guard">Guard</button>
-    <button class="tbtn btn-a" data-tap="Space" aria-label="Dodge">Dodge</button>
+    <button class="tbtn btn-y" data-tap="KeyF" aria-label="Heavy attack"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19l5-5m-2-3 5 5m-3-5 6-8 3 1-1 5-6 5M4 18l2 2"/></svg><span>Heavy</span></button>
+    <button class="tbtn btn-x" data-hold="attack" aria-label="Attack"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l6-6m-4-3 7 7m-3-5 8-10 2-1-1 5-8 8"/></svg><span>Strike</span></button>
+    <button class="tbtn btn-b" data-hold="guard" aria-label="Guard"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l8 3v6c0 5-4 8-8 11-4-3-8-6-8-11V5zM12 6v12"/></svg><span>Guard</span></button>
+    <button class="tbtn btn-a" data-tap="Space" aria-label="Dodge"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h6m-8 4h7m-5 4h5m2-7 4-5 2 4 5 2-4 2-2 5-5 3 2-5 2-3z"/></svg><span>Dodge</span></button>
   </div>
 
   <div class="touch-meta">
-    <button class="tbtn small" data-tap="KeyE" aria-label="Interact">Use</button>
-    <button class="tbtn small" data-tap="KeyM" aria-label="Map">Map</button>
-    <button class="tbtn small" data-tap="KeyQ" aria-label="Lock target">Lock</button>
-    <button class="tbtn small" data-tap="Escape" aria-label="Pause">II</button>
+    <button class="tbtn small" data-tap="KeyE" aria-label="Interact"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l6 7-6 7-6-7zM4 15l4 4 4 2 4-2 4-4"/></svg><span>Use</span></button>
+    <button class="tbtn small" data-tap="KeyM" aria-label="Map"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5l6-2 6 3 6-2v15l-6 2-6-3-6 2zM9 3v15m6-12v15"/></svg><span>Map</span></button>
+    <button class="tbtn small" data-tap="KeyQ" aria-label="Lock target"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5M12 8l4 4-4 4-4-4z"/></svg><span>Lock</span></button>
+    <button class="tbtn small" data-tap="Escape" aria-label="Pause"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5v14M16 5v14"/></svg><span>Pause</span></button>
   </div>
 </div>
 
@@ -66,9 +66,8 @@
   </div>
 
   <div id="guide" class="guide hidden">
-    <span id="guide-arrow" class="guide-arrow">▲</span>
-    <span id="guide-label" class="guide-label">Guild hall</span>
-    <span id="guide-dist" class="guide-dist">0 m</span>
+    <div class="bearing-scale" aria-hidden="true"><i class="bearing-notch"></i><div class="bearing-track" id="bearing-track"></div><i id="guide-arrow" class="waypoint-gem"></i></div>
+    <div class="bearing-caption"><span class="bearing-turn" id="bearing-turn"></span><span id="guide-label" class="guide-label">Guild hall</span><i></i><span id="guide-dist" class="guide-dist">0 m</span></div>
   </div>
 
   <div id="prompt" class="prompt hidden"><kbd>E</kbd><span id="prompt-text"></span></div>

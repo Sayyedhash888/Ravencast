@@ -1145,3 +1145,32 @@ body.touch .tracker{pointer-events:none}
 @media (orientation:portrait){
   body.touch .prompt{left:12px;bottom:calc(env(safe-area-inset-bottom) + 240px);max-width:47vw;transform:none}
 }
+
+/* Wayfinder. The scale moves under a fixed sight; the copper lozenge marks
+   the objective's true relative bearing, or becomes an edge cue behind you. */
+.guide,body.touch .guide{position:absolute;display:flex;flex-flow:column;align-items:stretch;justify-content:center;left:50%;right:auto;top:max(12px,env(safe-area-inset-top));width:min(296px,32vw);max-width:none;padding:0;gap:3px;transform:translateX(-50%);background:none;border:0;box-shadow:none;backdrop-filter:none;text-shadow:0 1px 3px #0b0c0e,0 0 8px #0b0c0e;overflow:visible;}
+.bearing-scale{height:23px;position:relative;overflow:hidden;background:linear-gradient(90deg,transparent,#17181764 27%,#17181764 73%,transparent);mask-image:linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent)}
+.bearing-scale::after{content:"";position:absolute;left:0;right:0;bottom:3px;height:1px;background:linear-gradient(90deg,transparent,#eee4c388 18%,#eee4c388 82%,transparent)}
+.bearing-track{position:absolute;width:100%;left:0;top:0;height:100%;display:block}
+.bearing-track i{position:absolute;top:3px;left:calc(50% + (var(--j) - 6)*9.1%);width:24px;transform:translateX(-50%);text-align:center;font:600 10px/1.1 Georgia,serif;font-style:normal;letter-spacing:1px;color:#fbf3dd}
+.bearing-track i::after{content:"";position:absolute;top:12px;left:50%;height:5px;width:1px;background:#f6ebcaa6}.bearing-track .minor::after{top:14px;height:3px}
+.bearing-notch{position:absolute;left:50%;top:0;border-right:3px solid transparent;border-left:3px solid transparent;border-top:3px solid #f8edde;z-index:2}
+.waypoint-gem{position:absolute;z-index:3;top:12px;left:50%;width:9px;height:9px;box-sizing:border-box;border:1px solid #fff1bf;transform:translateX(-50%) rotate(45deg);background:#bc813b;box-shadow:0 0 0 1px #3c2e20,0 0 7px #eeb15e}
+.guide[data-edge=left] .waypoint-gem,.guide[data-edge=right] .waypoint-gem{height:7px;width:7px;background:#e2b772;}
+.bearing-caption{display:flex;align-items:center;justify-content:center;min-width:0;gap:7px;line-height:1.1;background:linear-gradient(90deg,transparent,#10151781 24%,#10151781 76%,transparent);padding:2px 0 3px}
+.bearing-caption .guide-label{min-width:0;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;text-transform:none;font:600 clamp(10px,1.2vw,14px)/1.15 Georgia,serif;letter-spacing:.02em;color:#fff6df}
+.bearing-caption>i{height:3px;width:3px;background:#ceac75;transform:rotate(45deg);flex:none}.bearing-caption .guide-dist,.bearing-turn{font:700 9px/1.1 system-ui,sans-serif;letter-spacing:.06em;color:#f1dcaf;white-space:nowrap}.bearing-turn:empty{display:none}
+@media(max-width:620px) and (orientation:portrait){body.touch .guide{top:76px;width:48vw}.bearing-caption{gap:4px}.bearing-turn{font-size:8px}}
+@media(max-height:430px) and (orientation:landscape){body.touch .guide{top:6px;width:28vw}.bearing-scale{height:21px}}
+.bearing-track i:nth-child(1){--j:0}.bearing-track i:nth-child(2){--j:1}.bearing-track i:nth-child(3){--j:2}.bearing-track i:nth-child(4){--j:3}.bearing-track i:nth-child(5){--j:4}.bearing-track i:nth-child(6){--j:5}.bearing-track i:nth-child(7){--j:6}.bearing-track i:nth-child(8){--j:7}.bearing-track i:nth-child(9){--j:8}.bearing-track i:nth-child(10){--j:9}.bearing-track i:nth-child(11){--j:10}.bearing-track i:nth-child(12){--j:11}.bearing-track i:nth-child(13){--j:12}
+
+/* Keep thumb targets intact, distinguish actions by shape, not a circle of
+   similarly weighted words. Every glyph also retains a short text label. */
+body.touch .tbtn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;background:radial-gradient(ellipse at 50% 100%,#272825b0,#1218199c);border:1px solid #c9b99280;box-shadow:inset 0 0 0 2px #141b1d3d,0 1px 3px #14100d33;color:#f1e6ca}
+body.touch .tbtn svg{display:block;width:42%;height:42%;pointer-events:none}
+body.touch .tbtn span{font:600 8px/1 system-ui,sans-serif;letter-spacing:.025em;pointer-events:none}
+body.touch .tbtn.btn-x{border-color:#d8b575c4;color:#ffdea1;background:radial-gradient(ellipse at 50% 90%,#665135bf,#292c25b5)}
+body.touch .touch-meta .tbtn{border-radius:8px;background:#18202182;border-color:#b4b5a866}
+body.touch .tbtn:active,body.touch .tbtn.pressed{color:#fff8df;background:#876b3cbf;border-color:#fae6af}
+body.touch .stick{background:radial-gradient(circle,#18201f19 38%,#2530282e 64%,#151d1b70 100%);box-shadow:inset 0 0 0 1px #d4c39a3a}
+body.touch .stick-knob{background:radial-gradient(circle at 37% 31%,#a5aa987a,#555e516b);border-color:#c0c1aa8f}

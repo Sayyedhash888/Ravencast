@@ -108,7 +108,10 @@ export function biomeWeights(x, z) {
     sum += w;
   }
   if (sum <= 0) return [];
-  return out.map(([r, w]) => [r, w / sum]);
+  const weights=out.map(([r,w])=>[r,w/sum]);
+  // Retain coverage separately: normalized weights always add to one.
+  weights.coverage=Math.min(1,sum);
+  return weights;
 }
 
 /** Ground height anywhere in the world. */
@@ -119,7 +122,7 @@ export function terrainHeight(x, z) {
   if (weights.length) {
     let blended = 0;
     for (const [r, w] of weights) blended += biomeHeight(r.biome, x, z) * w;
-    h = THREE.MathUtils.lerp(h, blended, Math.min(1, weights.reduce((s, [, w]) => s + w, 0)));
+    h = THREE.MathUtils.lerp(h, blended, weights.coverage);
   }
 
   // the city sits on levelled ground so buildings do not tilt
@@ -199,6 +202,40 @@ function groundTexture(rng) {
   return tex;
 }
 
+/** Keep the full height/colour grid. Only stream indices for visible ground
+ * tiles, into a single draw. The conservative bounds guard camera movement and
+ * edge triangles; no LOD boundaries, stitching, texture or collision changes. */
+export function enableGroundWindow(geometry,segments,tile=12) {
+  const pos=geometry.attributes.position,source=geometry.index.array,patches=[];
+  const stride=segments+1,vertex=new THREE.Vector3();
+  for(let row=0;row<segments;row+=tile)for(let col=0;col<segments;col+=tile){
+    const yEnd=Math.min(row+tile,segments),xEnd=Math.min(col+tile,segments),indices=[];
+    const box=new THREE.Box3();
+    for(let y=row;y<=yEnd;y++)for(let x=col;x<=xEnd;x++)
+      box.expandByPoint(vertex.fromBufferAttribute(pos,y*stride+x));
+    for(let y=row;y<yEnd;y++)for(let x=col;x<xEnd;x++){
+      const i=(y*segments+x)*6;
+      for(let k=0;k<6;k++)indices.push(source[i+k]);
+    }
+    const sphere=box.getBoundingSphere(new THREE.Sphere());sphere.radius+=2.5;
+    patches.push({sphere,indices:new Uint16Array(indices),on:true});
+  }
+  const index=new THREE.BufferAttribute(new Uint16Array(source),1).setUsage(THREE.DynamicDrawUsage);
+  geometry.setIndex(index);
+  const frustum=new THREE.Frustum(),vp=new THREE.Matrix4();
+  return camera=>{
+    camera.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    let changed=false;
+    for(const p of patches){const on=frustum.intersectsSphere(p.sphere);if(on!==p.on){p.on=on;changed=true;}}
+    if(!changed)return;
+    let offset=0;
+    for(const p of patches)if(p.on){index.array.set(p.indices,offset);offset+=p.indices.length;}
+    geometry.setDrawRange(0,offset);
+    index.clearUpdateRanges();if(offset)index.addUpdateRange(0,offset);index.needsUpdate=true;
+  };
+}
+
 /** One mesh for the whole world, coloured per biome from the same weights. */
 export async function buildGround(seed = 99,{mobile=false}={}) {
   const rng = mulberry32(seed);
@@ -245,13 +282,13 @@ export async function buildGround(seed = 99,{mobile=false}={}) {
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geo.computeVertexNormals();
 
-  let albedo=groundTexture(rng), bump=null;
+  let albedo=null, bump=null;
   try {
     const loader=new THREE.TextureLoader();
     const [a,b]=await Promise.all([loader.loadAsync('/assets/art/ground.webp'),mobile?Promise.resolve(null):loader.loadAsync('/assets/art/ground-height.webp')]);
     for(const t of [a,b].filter(Boolean)){t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(126,126);t.anisotropy=mobile?1:8;}
-    a.colorSpace=THREE.SRGBColorSpace;albedo.dispose();albedo=a;bump=b;
-  } catch { /* deterministic canvas fallback */ }
+    a.colorSpace=THREE.SRGBColorSpace;albedo=a;bump=b;
+  } catch { albedo=groundTexture(rng); }
   const mat = mobile?new THREE.MeshLambertMaterial({map:albedo,vertexColors:true}):new THREE.MeshStandardMaterial({
     map: albedo,
     bumpMap:bump,
@@ -264,5 +301,6 @@ export async function buildGround(seed = 99,{mobile=false}={}) {
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
   mesh.name = 'ground';
+  if(mobile)mesh.userData.updateWindow=enableGroundWindow(geo,segs);
   return mesh;
 }

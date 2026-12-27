@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildPilgrimRoad } from './PilgrimRoad.js';
 import { CHAPTERS } from '../Story.js';
 import { regionById, terrainHeight } from './Regions.js';
 
@@ -62,14 +63,17 @@ export class StoryLandmarks {
       world.scene.add(root);
       world.worldColliders.addCircle(x,z,1.15);
       for(let j=0;j<6;j++){const a=j*Math.PI/3;world.worldColliders.addCircle(x+Math.cos(a)*2.4,z+Math.sin(a)*2.4,.42);}
-      this.sites.push({x,z,root,jewel,ring,beam});
+      const road=buildPilgrimRoad(world,{x,z},r);
+      this.sites.push({x,z,root,jewel,ring,beam,road});
     }
   }
   current(story){return this.sites[story.chapter];}
   update(dt,story,playerPos){
     this.t+=dt;
     for(let i=0;i<this.sites.length;i++){
-      const s=this.sites[i];s.root.visible=this.world.area==='world'&&(!this.world.mobile||!playerPos||Math.hypot(s.x-playerPos.x,s.z-playerPos.z)<this.world.drawDistance+12);
+      const s=this.sites[i];
+      s.road.group.visible=this.world.area==='world'&&(!playerPos||Math.hypot(playerPos.x-s.x,playerPos.z-s.z)<122);
+      s.root.visible=this.world.area==='world'&&(!this.world.mobile||!playerPos||Math.hypot(s.x-playerPos.x,s.z-playerPos.z)<this.world.drawDistance+12);
       const active=story?.chapter===i&&['investigate','combat'].includes(story.phase);
       s.beam.visible=!!active;s.ring.visible=!!active;s.jewel.visible=!!active&&story.phase==='investigate';
       if(active){s.jewel.position.y=2.2+Math.sin(this.t*1.6)*.19;s.jewel.rotation.y+=dt*.8;s.ring.material.opacity=.43+Math.sin(this.t*2.1)*.2;}

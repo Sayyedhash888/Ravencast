@@ -9,24 +9,38 @@ export class Atmosphere {
     this.world=world;this.clock=0;const rng=mulberry32(65413);
     const scene=world.scene;
     this.horizon=new THREE.Group();this.horizon.name='distant mountain range';
-    for(let layer=0;layer<3;layer++){
-      const count=148,radius=344+layer*34;
-      const positions=[],indices=[],colors=[];
-      const base=new THREE.Color([0x495d5b,0x637981,0x869398][layer]);
-      for(let j=0;j<=count;j++){
-        const a=j/count*Math.PI*2;
-        const nois=fbm(Math.cos(a)*3+layer*8,Math.sin(a)*3,layer+13,4);
-        const ridge=8+nois*42+Math.pow(Math.abs(Math.sin(a*(5+layer)+layer)),3)*(15+layer*14);
-        const rr=radius+Math.sin(a*7+layer)*8;
-        const x=Math.cos(a)*rr,z=Math.sin(a)*rr;
-        const lower=base.clone().multiplyScalar(.75), upper=base.clone().lerp(new THREE.Color(0xa6b0a8),.08+ridge/480);
-        positions.push(x,-12,z,x,ridge,z);colors.push(lower.r,lower.g,lower.b,upper.r,upper.g,upper.b);
-        if(j<count){const k=j*2;indices.push(k,k+1,k+2,k+2,k+1,k+3);}
+    // Low 3D foothills overlap the distant painted Marches. Irregular
+    // gullies give camera translation parallax. One draw; no vertical bands.
+    const pos=[],col=[];const count=95,levels=3,TAU=Math.PI*2;
+    const palettes=[[0x535b62,0x8a8179,0xb2a799],[0x859296,0x9da5a3,0xc1beb2]];
+    const sun=new THREE.Vector3(-.55,.51,-.43).normalize(),v0=new THREE.Vector3(),v1=new THREE.Vector3(),norm=new THREE.Vector3();
+    for(let layer=0;layer<2;layer++){
+      const cs=palettes[layer].map(x=>new THREE.Color(x)),grid=[];
+      for(let j=0;j<count;j++){
+        const a=j/count*TAU,c=Math.cos(a),s=Math.sin(a);
+        const peaks=Math.pow(.50+.50*Math.sin(9*a+layer*1.71+2.7*Math.sin(3*a+.8)),1.86);
+        const crown=1+2*layer+peaks*(5+4*layer)+5*fbm(c*9+8,s*9,layer+5,3);
+        const row=[];
+        for(let k=0;k<levels;k++){
+          const t=k/(levels-1),u=t*.96+.04,n=fbm(c*(6+t*6),s*(6+t*6)+k*.67,13+layer,3);
+          const radius=281+layer*72+t*76+10*Math.sin(13*a+t*3)+13*n;
+          row.push([c*radius,-9+(crown+10)*Math.pow(u,1.27)+Math.sin(a*23+t*3)*u*1.6+(n-.5)*3*u,s*radius]);
+        }grid.push(row);
       }
-      const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.setIndex(indices);geo.computeVertexNormals();
-      const mat=new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,fog:false,toneMapped:false});
-      const mesh=new THREE.Mesh(geo,mat);mesh.frustumCulled=false;this.horizon.add(mesh);
+      const tri=(a,b,c)=>{
+        v0.fromArray(b).sub(v1.fromArray(a));v1.fromArray(c).sub(norm.fromArray(a));norm.crossVectors(v0,v1).normalize();
+        if(norm.y<0)norm.negate();
+        const lit=Math.max(0,norm.dot(sun)),alt=(a[1]+b[1]+c[1])/3;
+        const tint=cs[0].clone().lerp(cs[1],.19+.70*lit);
+        if(alt>52+layer*13&&norm.y>.38)tint.lerp(cs[2],Math.min(.52,(alt-44-layer*13)*.014)*(.28+lit));
+        for(const pt of [a,b,c]){pos.push(...pt);col.push(tint.r,tint.g,tint.b);}
+      };
+      for(let j=0;j<count;j++)for(let k=0;k<levels-1;k++){
+        const x=grid[j],y=grid[(j+1)%count];tri(x[k],y[k],x[k+1]);tri(y[k],y[k+1],x[k+1]);
+      }
     }
+    const range=new THREE.BufferGeometry();range.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));range.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
+    this.horizon.add(new THREE.Mesh(range,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,fog:false})));
     scene.add(this.horizon);
     // local luminous motes, drifting near the view without maintaining thousands of particles
     this.count=110;const p=new Float32Array(this.count*3);this.seeds=[];
@@ -40,7 +54,8 @@ export class Atmosphere {
   update(dt,p){
     this.clock+=dt;const t=this.clock;
     const outside=this.world.area==='world';
-    this.horizon.visible=outside;this.motes.visible=outside&&this.world.detailScale>.65;
+    // The emergency 3D skyline must not obscure the painted foothills.
+    this.horizon.visible=outside&&!this.world.hasPaintedHorizon;this.motes.visible=outside&&this.world.detailScale>.65;
     if(!this.motes.visible)return;
     const array=this.motes.geometry.attributes.position.array;
     for(let i=0;i<this.count;i++){

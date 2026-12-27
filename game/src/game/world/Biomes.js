@@ -130,6 +130,14 @@ function buildOne(scene, models, region, seed, colliders) {
     const pts = scatterPoints(rng, set.count, 0, radius, minDist);
     const buckets = new Map();
     for (const p of pts) {
+      // Preserve a traversable avenue from each fast-travel arrival to its
+      // shrine. Without this the legacy scatter can place a boulder squarely
+      // in front of the player in the otherwise authored approach.
+      const rlen=Math.hypot(cx,cz),ux=cx/rlen,uz=cz/rlen;
+      const along=(cx+p.x)*ux+(cz+p.z)*uz, across=(cx+p.x)*uz-(cz+p.z)*ux;
+      const fm=Math.max(0,Math.min(1,(along-88)/(rlen-88)));
+      const bend=Math.sin(Math.PI*fm)*Math.sin(1.1+fm*4)*2.3;
+      if(along>82&&along<rlen+5&&Math.abs(across-bend)<(set.solid?4.4:2.2))continue;
       const name = set.names[Math.floor(rng() * set.names.length)];
       if (!buckets.has(name)) buckets.set(name, []);
       buckets.get(name).push(p);

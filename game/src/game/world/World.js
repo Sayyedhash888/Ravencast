@@ -24,7 +24,7 @@ const SUN_DIR = new THREE.Vector3(-0.57, 0.40, -0.42).normalize();
 const DEFAULT_SKY = [0x3f6a93, 0xf2d3a2, 0xc9bb9a];
 const SKY_TINTS = {
   forest: { tint: 0xcdded8, fog: 0x91a89a, density: 0.0105 },
-  blight: { tint: 0xe5ae82, fog: 0xa17f75, density: 0.0120 },
+  blight: { tint: 0xeed2af, fog: 0xa89389, density: 0.0082 },
   desert: { tint: 0xffe6c4, fog: 0xd7b18a, density: 0.0078 },
   grassland: { tint: 0xffffff, fog: 0x9da79a, density: 0.0066 },
   city: { tint: 0xffffff, fog: 0xa2ab9f, density: 0.0065 },
@@ -76,9 +76,10 @@ export class World {
       }),
     );
     try{
-      const panorama=await new THREE.TextureLoader().loadAsync('/assets/art/sky.webp');
+      const panorama=await new THREE.TextureLoader().loadAsync('/assets/art/marches-sky.webp');
       panorama.colorSpace=THREE.SRGBColorSpace;panorama.wrapS=THREE.RepeatWrapping;
       this.sky.material.map.dispose();this.sky.material.map=panorama;this.sky.material.needsUpdate=true;
+      this.hasPaintedHorizon=true;
     }catch{/* graduated sky fallback */}
     this.sky.renderOrder = -1000;
     scene.add(this.sky);
@@ -262,6 +263,7 @@ export class World {
     this.sun.target.updateMatrixWorld();
 
     this._updateAtmosphere(dt, playerPos);
+    if(this.area==='world')this.ground.userData.updateWindow?.(camera);
     this.atmosphere?.update(rawDt,playerPos);
     this.cityDressing?.update(rawDt,playerPos);
     this.nearFoliage?.update(rawDt,playerPos);
@@ -285,7 +287,7 @@ export class World {
     if (this.area === 'guild') return;
 
     const moved = force || this._chunksDirty
-      || Math.hypot(playerPos.x - this._chunkPos.x, playerPos.z - this._chunkPos.z) > 12;
+      || Math.hypot(playerPos.x - this._chunkPos.x, playerPos.z - this._chunkPos.z) > (this.mobile ? 5 : 10);
     const d = this.drawDistance;
 
     // biome groups: distance to the ring, not to its centre
@@ -316,7 +318,10 @@ export class World {
       }
     }
 
-    this._chunkPos.copy(playerPos);
+    // Anchor to the last completed spatial refresh, not every polling tick.
+    // Otherwise ordinary walking never adds up to the threshold and nearby
+    // mobile scenery stays hidden until a fast-travel / entire-region change.
+    if(moved)this._chunkPos.copy(playerPos);
     this._chunksDirty = false;
   }
 
@@ -355,7 +360,7 @@ export class World {
       this._targetTint.setHex(look.tint);
       this._sunTint.setHex(key==="forest"?0xffdcaa:key==="blight"?0xffab74:key==="desert"?0xffe2b2:0xffd4a0);
       this._hemiTint.setHex(key==="blight"?0xb2afcf:key==="desert"?0xa5c3e3:0xb6cde7);
-      this._targetDensity = look.density * (this.mobile?2.7:this.detailScale<.65 ? 1.65 : this.detailScale<.9 ? 1.22 : 1);
+      this._targetDensity = look.density * (this.mobile?1.12:this.detailScale<.65 ? 1.65 : this.detailScale<.9 ? 1.22 : 1);
     }
 
     const k = Math.min(1, dt * 1.1);

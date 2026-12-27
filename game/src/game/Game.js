@@ -295,7 +295,7 @@ export class Game {
     const view = Math.atan2(-Math.sin(this.cameraRig.yaw), -Math.cos(this.cameraRig.yaw));
     let rel = bearing - view;
     rel = Math.atan2(Math.sin(rel), Math.cos(rel));
-    this.ui.setGuide(target.label, dist, -rel);
+    this.ui.setGuide(target.label, dist, -rel, -this.cameraRig.yaw);
   }
 
   /**
@@ -825,8 +825,11 @@ export class Game {
         const px = Math.sin(bearing) * r;
         const pz = Math.cos(bearing) * r;
         this.player.root.position.set(px, this.world.groundAt(px, pz), pz);
-        this.player.root.rotation.y = bearing;
-        this.cameraRig.yaw = bearing + Math.PI;
+        const dest=this.landmarks?.sites.find(s=>s.road.region.id===region.id);
+        const arrival=dest?Math.atan2(dest.x-px,dest.z-pz):bearing;
+        this.player.root.rotation.y = arrival;
+        this.cameraRig.yaw = arrival + Math.PI;
+        this.cameraRig.pitch = .18;
         this.ui.setRegion(region.name);
       }
       this.player.velocity.set(0, 0, 0);

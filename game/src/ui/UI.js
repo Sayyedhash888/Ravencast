@@ -334,11 +334,29 @@ export class UI {
    * Compass-style guide to the current objective.
    * `angle` is the screen-relative bearing in radians (0 = dead ahead).
    */
-  setGuide(label, distance, angle) {
-    this.el.guide.classList.remove('hidden');
-    this.el.guideLabel.textContent = label;
-    this.el.guideDist.textContent = `${Math.round(distance)} m`;
-    this.el.guideArrow.style.transform = `rotate(${angle}rad)`;
+  setGuide(label, distance, angle, heading=0) {
+    const root=this.el.guide,deg=180/Math.PI;
+    if(!this._dial){
+      const track=document.getElementById('bearing-track'),ticks=[];
+      for(let i=0;i<13;i++){let mark=document.createElement('i');track.appendChild(mark);ticks.push(mark);}
+      this._dial={track,ticks,turn:document.getElementById('bearing-turn'),base:NaN};
+    }
+    const d=this._dial,heads=['N','NE','E','SE','S','SW','W','NW'];
+    const degrees=((heading*deg%360)+360)%360,base=Math.floor(degrees/15);
+    if(base!==d.base){
+      d.ticks.forEach((mark,i)=>{const q=(base+i-6+24)%24;mark.textContent=q%3?'':heads[q/3];mark.className=q%3?'minor':'major';});
+      d.base=base;
+    }
+    d.track.style.transform='translateX('+(-(degrees-base*15)/15*9.1)+'%)';
+    const off=angle*deg;
+    this.el.guideArrow.style.left=(50+Math.max(-46,Math.min(46,off/15*9.1)))+'%';
+    root.dataset.edge=Math.abs(off)>75?(off<0?'left':'right'):'';
+    const turn=Math.abs(off)>130?'Turn back':Math.abs(off)>75?(off<0?'Bear left':'Bear right'):'';
+    if(d.turn.textContent!==turn)d.turn.textContent=turn;
+    if(this.el.guideLabel.textContent!==label)this.el.guideLabel.textContent=label;
+    const value=Math.round(distance)+' m';
+    if(this.el.guideDist.textContent!==value)this.el.guideDist.textContent=value;
+    root.classList.remove('hidden');
   }
 
   clearGuide() {
